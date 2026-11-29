@@ -12,36 +12,46 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-type CustomDiscountPolicy struct {
+type ChargePolicy struct {
 	ID              int64            `json:"id"`
-	WalletID        string           `json:"wallet_id"`
+	DetailID        int64            `json:"detail_id"`
+	PolicyGroupID   int64            `json:"policy_group_id"`
 	PolicyType      string           `json:"policy_type"`
 	TransactionType string           `json:"transaction_type"`
 	Channel         string           `json:"channel"`
 	Direction       string           `json:"direction"`
+	WindowType      string           `json:"window_type"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Parameter       string           `json:"parameter"`
+	ValueType       *string          `json:"value_type"`
 	Base            *string          `json:"base"`
 	Value           decimal.Decimal  `json:"value"`
-	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
 	Cap             *decimal.Decimal `json:"cap"`
 	IsEnforced      bool             `json:"is_enforced"`
 	EffectiveFrom   time.Time        `json:"effective_from"`
 	EffectiveTo     *time.Time       `json:"effective_to"`
-	Reason          *string          `json:"reason"`
-	CreatedBy       string           `json:"created_by"`
 }
 
-type CustomFeePolicy struct {
+type CustomChargePolicy struct {
 	ID              int64            `json:"id"`
+	DetailID        int64            `json:"detail_id"`
 	WalletID        string           `json:"wallet_id"`
 	PolicyType      string           `json:"policy_type"`
 	TransactionType string           `json:"transaction_type"`
 	Channel         string           `json:"channel"`
 	Direction       string           `json:"direction"`
+	WindowType      string           `json:"window_type"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Parameter       string           `json:"parameter"`
+	ValueType       *string          `json:"value_type"`
 	Base            *string          `json:"base"`
 	Value           decimal.Decimal  `json:"value"`
-	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
 	Cap             *decimal.Decimal `json:"cap"`
 	IsEnforced      bool             `json:"is_enforced"`
 	EffectiveFrom   time.Time        `json:"effective_from"`
@@ -51,57 +61,74 @@ type CustomFeePolicy struct {
 }
 
 type CustomLimitPolicy struct {
-	ID              int64           `json:"id"`
-	WalletID        string          `json:"wallet_id"`
-	PolicyType      string          `json:"policy_type"`
-	TransactionType string          `json:"transaction_type"`
-	Channel         string          `json:"channel"`
-	Direction       string          `json:"direction"`
-	WindowType      string          `json:"window_type"`
-	Unit            *string         `json:"unit"`
-	Operator        *string         `json:"operator"`
-	Value           decimal.Decimal `json:"value"`
-	IsEnforced      bool            `json:"is_enforced"`
-	EffectiveFrom   time.Time       `json:"effective_from"`
-	EffectiveTo     *time.Time      `json:"effective_to"`
-	Reason          *string         `json:"reason"`
-	CreatedBy       string          `json:"created_by"`
+	ID              int64            `json:"id"`
+	DetailID        int64            `json:"detail_id"`
+	WalletID        string           `json:"wallet_id"`
+	PolicyType      string           `json:"policy_type"`
+	TransactionType string           `json:"transaction_type"`
+	Channel         string           `json:"channel"`
+	Direction       string           `json:"direction"`
+	WindowType      string           `json:"window_type"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Operator        *string          `json:"operator"`
+	Value           decimal.Decimal  `json:"value"`
+	IsEnforced      bool             `json:"is_enforced"`
+	EffectiveFrom   time.Time        `json:"effective_from"`
+	EffectiveTo     *time.Time       `json:"effective_to"`
+	Reason          *string          `json:"reason"`
+	CreatedBy       string           `json:"created_by"`
 }
 
 type CustomPolicy struct {
+	ID                 int64      `json:"id"`
+	WalletID           string     `json:"wallet_id"`
+	PolicyTypeID       int64      `json:"policy_type_id"`
+	TransactionType    string     `json:"transaction_type"`
+	Channel            string     `json:"channel"`
+	Direction          string     `json:"direction"`
+	WindowType         string     `json:"window_type"`
+	IsEnforced         bool       `json:"is_enforced"`
+	MeasureParameterID *int64     `json:"measure_parameter_id"`
+	RangeParameterID   int64      `json:"range_parameter_id"`
+	EffectiveFrom      time.Time  `json:"effective_from"`
+	EffectiveTo        *time.Time `json:"effective_to"`
+	Reason             *string    `json:"reason"`
+	CreatedBy          string     `json:"created_by"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          *time.Time `json:"updated_at"`
+}
+
+type CustomPolicyDetail struct {
 	ID              int64            `json:"id"`
-	WalletID        string           `json:"wallet_id"`
-	PolicyTypeID    int64            `json:"policy_type_id"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	WindowType      string           `json:"window_type"`
-	IsEnforced      bool             `json:"is_enforced"`
-	UnitID          *int64           `json:"unit_id"`
-	Base            *string          `json:"base"`
+	CustomPolicyID  int64            `json:"custom_policy_id"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	ValueType       *string          `json:"value_type"`
+	BaseParameterID *int64           `json:"base_parameter_id"`
 	Operator        *string          `json:"operator"`
 	Value           decimal.Decimal  `json:"value"`
 	Cap             *decimal.Decimal `json:"cap"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-	Reason          *string          `json:"reason"`
-	CreatedBy       string           `json:"created_by"`
 	CreatedAt       time.Time        `json:"created_at"`
-	UpdatedAt       *time.Time       `json:"updated_at"`
 }
 
-type CustomTaxPolicy struct {
+type CustomWaiverPolicy struct {
 	ID              int64            `json:"id"`
+	DetailID        int64            `json:"detail_id"`
 	WalletID        string           `json:"wallet_id"`
 	PolicyType      string           `json:"policy_type"`
 	TransactionType string           `json:"transaction_type"`
 	Channel         string           `json:"channel"`
 	Direction       string           `json:"direction"`
-	Base            *string          `json:"base"`
-	Value           decimal.Decimal  `json:"value"`
 	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
-	Cap             *decimal.Decimal `json:"cap"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Parameter       string           `json:"parameter"`
+	Value           decimal.Decimal  `json:"value"`
 	IsEnforced      bool             `json:"is_enforced"`
 	EffectiveFrom   time.Time        `json:"effective_from"`
 	EffectiveTo     *time.Time       `json:"effective_to"`
@@ -109,71 +136,24 @@ type CustomTaxPolicy struct {
 	CreatedBy       string           `json:"created_by"`
 }
 
-type CustomWaiverPolicy struct {
-	ID              int64           `json:"id"`
-	WalletID        string          `json:"wallet_id"`
-	PolicyType      string          `json:"policy_type"`
-	TransactionType string          `json:"transaction_type"`
-	Channel         string          `json:"channel"`
-	Direction       string          `json:"direction"`
-	WindowType      string          `json:"window_type"`
-	Unit            *string         `json:"unit"`
-	Value           decimal.Decimal `json:"value"`
-	IsEnforced      bool            `json:"is_enforced"`
-	EffectiveFrom   time.Time       `json:"effective_from"`
-	EffectiveTo     *time.Time      `json:"effective_to"`
-	Reason          *string         `json:"reason"`
-	CreatedBy       string          `json:"created_by"`
-}
-
-type DiscountPolicy struct {
-	ID              int64            `json:"id"`
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyType      string           `json:"policy_type"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	Base            *string          `json:"base"`
-	Value           decimal.Decimal  `json:"value"`
-	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
-	Cap             *decimal.Decimal `json:"cap"`
-	IsEnforced      bool             `json:"is_enforced"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-}
-
-type FeePolicy struct {
-	ID              int64            `json:"id"`
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyType      string           `json:"policy_type"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	Base            *string          `json:"base"`
-	Value           decimal.Decimal  `json:"value"`
-	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
-	Cap             *decimal.Decimal `json:"cap"`
-	IsEnforced      bool             `json:"is_enforced"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-}
-
 type LimitPolicy struct {
-	ID              int64           `json:"id"`
-	PolicyGroupID   int64           `json:"policy_group_id"`
-	PolicyType      string          `json:"policy_type"`
-	TransactionType string          `json:"transaction_type"`
-	Channel         string          `json:"channel"`
-	Direction       string          `json:"direction"`
-	WindowType      string          `json:"window_type"`
-	Unit            *string         `json:"unit"`
-	Operator        *string         `json:"operator"`
-	Value           decimal.Decimal `json:"value"`
-	IsEnforced      bool            `json:"is_enforced"`
-	EffectiveFrom   time.Time       `json:"effective_from"`
-	EffectiveTo     *time.Time      `json:"effective_to"`
+	ID              int64            `json:"id"`
+	DetailID        int64            `json:"detail_id"`
+	PolicyGroupID   int64            `json:"policy_group_id"`
+	PolicyType      string           `json:"policy_type"`
+	TransactionType string           `json:"transaction_type"`
+	Channel         string           `json:"channel"`
+	Direction       string           `json:"direction"`
+	WindowType      string           `json:"window_type"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Operator        *string          `json:"operator"`
+	Value           decimal.Decimal  `json:"value"`
+	IsEnforced      bool             `json:"is_enforced"`
+	EffectiveFrom   time.Time        `json:"effective_from"`
+	EffectiveTo     *time.Time       `json:"effective_to"`
 }
 
 type Outbox struct {
@@ -185,24 +165,33 @@ type Outbox struct {
 	PublishedAt *time.Time `json:"published_at"`
 }
 
+type Parameter struct {
+	ID          int64      `json:"id"`
+	Code        string     `json:"code"`
+	Description *string    `json:"description"`
+	Source      string     `json:"source"`
+	Expression  *string    `json:"expression"`
+	Reported    bool       `json:"reported"`
+	Active      bool       `json:"active"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   *time.Time `json:"updated_at"`
+}
+
 type Policy struct {
-	ID              int64            `json:"id"`
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyTypeID    int64            `json:"policy_type_id"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	WindowType      string           `json:"window_type"`
-	IsEnforced      bool             `json:"is_enforced"`
-	UnitID          *int64           `json:"unit_id"`
-	Base            *string          `json:"base"`
-	Operator        *string          `json:"operator"`
-	Value           decimal.Decimal  `json:"value"`
-	Cap             *decimal.Decimal `json:"cap"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-	CreatedAt       time.Time        `json:"created_at"`
-	UpdatedAt       *time.Time       `json:"updated_at"`
+	ID                 int64      `json:"id"`
+	PolicyGroupID      int64      `json:"policy_group_id"`
+	PolicyTypeID       int64      `json:"policy_type_id"`
+	TransactionType    string     `json:"transaction_type"`
+	Channel            string     `json:"channel"`
+	Direction          string     `json:"direction"`
+	WindowType         string     `json:"window_type"`
+	IsEnforced         bool       `json:"is_enforced"`
+	MeasureParameterID *int64     `json:"measure_parameter_id"`
+	RangeParameterID   int64      `json:"range_parameter_id"`
+	EffectiveFrom      time.Time  `json:"effective_from"`
+	EffectiveTo        *time.Time `json:"effective_to"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
 type PolicyAuditLog struct {
@@ -214,6 +203,19 @@ type PolicyAuditLog struct {
 	NewValue  []byte    `json:"new_value"`
 	UpdatedBy string    `json:"updated_by"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type PolicyDetail struct {
+	ID              int64            `json:"id"`
+	PolicyID        int64            `json:"policy_id"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	ValueType       *string          `json:"value_type"`
+	BaseParameterID *int64           `json:"base_parameter_id"`
+	Operator        *string          `json:"operator"`
+	Value           decimal.Decimal  `json:"value"`
+	Cap             *decimal.Decimal `json:"cap"`
+	CreatedAt       time.Time        `json:"created_at"`
 }
 
 type PolicyGroup struct {
@@ -230,6 +232,7 @@ type PolicyType struct {
 	Code        string     `json:"code"`
 	Description *string    `json:"description"`
 	Kind        string     `json:"kind"`
+	ParameterID *int64     `json:"parameter_id"`
 	Active      bool       `json:"active"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   *time.Time `json:"updated_at"`
@@ -273,32 +276,6 @@ type ReservationsTemplate struct {
 	UpdatedAt          *time.Time      `json:"updated_at"`
 }
 
-type TaxPolicy struct {
-	ID              int64            `json:"id"`
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyType      string           `json:"policy_type"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	Base            *string          `json:"base"`
-	Value           decimal.Decimal  `json:"value"`
-	WindowType      string           `json:"window_type"`
-	Unit            *string          `json:"unit"`
-	Cap             *decimal.Decimal `json:"cap"`
-	IsEnforced      bool             `json:"is_enforced"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-}
-
-type Unit struct {
-	ID          int64      `json:"id"`
-	Code        string     `json:"code"`
-	Description *string    `json:"description"`
-	Active      bool       `json:"active"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
-}
-
 type Usage struct {
 	WalletID        string          `json:"wallet_id"`
 	PolicyTypeID    int64           `json:"policy_type_id"`
@@ -306,7 +283,7 @@ type Usage struct {
 	Channel         string          `json:"channel"`
 	Direction       string          `json:"direction"`
 	WindowType      string          `json:"window_type"`
-	UnitID          int64           `json:"unit_id"`
+	ParameterID     int64           `json:"parameter_id"`
 	WindowStart     pgtype.Date     `json:"window_start"`
 	Value           decimal.Decimal `json:"value"`
 }
@@ -318,7 +295,7 @@ type UsageDaily struct {
 	Channel         string          `json:"channel"`
 	Direction       string          `json:"direction"`
 	WindowType      string          `json:"window_type"`
-	UnitID          int64           `json:"unit_id"`
+	ParameterID     int64           `json:"parameter_id"`
 	WindowStart     pgtype.Date     `json:"window_start"`
 	Value           decimal.Decimal `json:"value"`
 }
@@ -330,7 +307,7 @@ type UsageDailyTemplate struct {
 	Channel         string          `json:"channel"`
 	Direction       string          `json:"direction"`
 	WindowType      string          `json:"window_type"`
-	UnitID          int64           `json:"unit_id"`
+	ParameterID     int64           `json:"parameter_id"`
 	WindowStart     pgtype.Date     `json:"window_start"`
 	Value           decimal.Decimal `json:"value"`
 }
@@ -345,7 +322,7 @@ type UsageLedger struct {
 	Channel              string           `json:"channel"`
 	Direction            string           `json:"direction"`
 	WindowType           string           `json:"window_type"`
-	UnitID               int64            `json:"unit_id"`
+	ParameterID          int64            `json:"parameter_id"`
 	WindowStart          pgtype.Date      `json:"window_start"`
 	Delta                decimal.Decimal  `json:"delta"`
 	PolicyID             *int64           `json:"policy_id"`
@@ -363,7 +340,7 @@ type UsageLifetime struct {
 	Channel         string          `json:"channel"`
 	Direction       string          `json:"direction"`
 	WindowType      string          `json:"window_type"`
-	UnitID          int64           `json:"unit_id"`
+	ParameterID     int64           `json:"parameter_id"`
 	WindowStart     pgtype.Date     `json:"window_start"`
 	Value           decimal.Decimal `json:"value"`
 }
@@ -375,22 +352,27 @@ type UsageMonthly struct {
 	Channel         string          `json:"channel"`
 	Direction       string          `json:"direction"`
 	WindowType      string          `json:"window_type"`
-	UnitID          int64           `json:"unit_id"`
+	ParameterID     int64           `json:"parameter_id"`
 	WindowStart     pgtype.Date     `json:"window_start"`
 	Value           decimal.Decimal `json:"value"`
 }
 
 type WaiverPolicy struct {
-	ID              int64           `json:"id"`
-	PolicyGroupID   int64           `json:"policy_group_id"`
-	PolicyType      string          `json:"policy_type"`
-	TransactionType string          `json:"transaction_type"`
-	Channel         string          `json:"channel"`
-	Direction       string          `json:"direction"`
-	WindowType      string          `json:"window_type"`
-	Unit            *string         `json:"unit"`
-	Value           decimal.Decimal `json:"value"`
-	IsEnforced      bool            `json:"is_enforced"`
-	EffectiveFrom   time.Time       `json:"effective_from"`
-	EffectiveTo     *time.Time      `json:"effective_to"`
+	ID              int64            `json:"id"`
+	DetailID        int64            `json:"detail_id"`
+	PolicyGroupID   int64            `json:"policy_group_id"`
+	PolicyType      string           `json:"policy_type"`
+	TransactionType string           `json:"transaction_type"`
+	Channel         string           `json:"channel"`
+	Direction       string           `json:"direction"`
+	WindowType      string           `json:"window_type"`
+	Measure         *string          `json:"measure"`
+	RangeParameter  string           `json:"range_parameter"`
+	RangeFrom       decimal.Decimal  `json:"range_from"`
+	RangeTo         *decimal.Decimal `json:"range_to"`
+	Parameter       string           `json:"parameter"`
+	Value           decimal.Decimal  `json:"value"`
+	IsEnforced      bool             `json:"is_enforced"`
+	EffectiveFrom   time.Time        `json:"effective_from"`
+	EffectiveTo     *time.Time       `json:"effective_to"`
 }

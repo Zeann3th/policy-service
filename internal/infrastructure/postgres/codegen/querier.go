@@ -14,28 +14,36 @@ import (
 type Querier interface {
 	AddUsage(ctx context.Context, arg AddUsageParams) (decimal.Decimal, error)
 	CountCustomPolicies(ctx context.Context, walletID string) (int64, error)
+	CountParameters(ctx context.Context) (int64, error)
 	CountPolicies(ctx context.Context, policyGroupID int64) (int64, error)
 	CountPolicyGroups(ctx context.Context) (int64, error)
 	CountPolicyTypes(ctx context.Context) (int64, error)
-	CountUnits(ctx context.Context) (int64, error)
 	CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicyParams) (CustomPolicy, error)
+	CreateCustomPolicyDetail(ctx context.Context, arg CreateCustomPolicyDetailParams) (CustomPolicyDetail, error)
+	CreateParameter(ctx context.Context, arg CreateParameterParams) (Parameter, error)
 	CreatePolicy(ctx context.Context, arg CreatePolicyParams) (Policy, error)
 	CreatePolicyAuditLog(ctx context.Context, arg CreatePolicyAuditLogParams) (PolicyAuditLog, error)
+	// A policy's details are written with it: created after the policy, and
+	// replaced as a whole when it changes.
+	CreatePolicyDetail(ctx context.Context, arg CreatePolicyDetailParams) (PolicyDetail, error)
 	CreatePolicyGroup(ctx context.Context, arg CreatePolicyGroupParams) (PolicyGroup, error)
 	CreatePolicyType(ctx context.Context, arg CreatePolicyTypeParams) (PolicyType, error)
 	CreateReservation(ctx context.Context, arg CreateReservationParams) (time.Time, error)
-	CreateUnit(ctx context.Context, arg CreateUnitParams) (Unit, error)
 	CreateUsageLedger(ctx context.Context, arg CreateUsageLedgerParams) error
 	DeleteCustomPolicy(ctx context.Context, arg DeleteCustomPolicyParams) (CustomPolicy, error)
+	DeleteCustomPolicyDetails(ctx context.Context, customPolicyID int64) ([]CustomPolicyDetail, error)
+	DeleteParameter(ctx context.Context, id int64) (Parameter, error)
 	DeletePolicy(ctx context.Context, arg DeletePolicyParams) (Policy, error)
+	DeletePolicyDetails(ctx context.Context, policyID int64) ([]PolicyDetail, error)
 	DeletePolicyGroup(ctx context.Context, id int64) (PolicyGroup, error)
 	DeletePolicyType(ctx context.Context, id int64) (PolicyType, error)
-	DeleteUnit(ctx context.Context, id int64) (Unit, error)
 	GetActiveCustomPolicies(ctx context.Context, walletID string) ([]GetActiveCustomPoliciesRow, error)
 	GetCustomPolicyByID(ctx context.Context, arg GetCustomPolicyByIDParams) (CustomPolicy, error)
 	GetCustomPolicyByIDForUpdate(ctx context.Context, arg GetCustomPolicyByIDForUpdateParams) (CustomPolicy, error)
 	// The next time a policy of the group becomes effective; bounds the cache.
 	GetNextPolicyStart(ctx context.Context, policyGroupID int64) (time.Time, error)
+	GetParameterByID(ctx context.Context, id int64) (Parameter, error)
+	GetParameterByIDForUpdate(ctx context.Context, id int64) (Parameter, error)
 	GetPoliciesByGroupID(ctx context.Context, policyGroupID int64) ([]GetPoliciesByGroupIDRow, error)
 	GetPolicyByID(ctx context.Context, arg GetPolicyByIDParams) (Policy, error)
 	GetPolicyByIDForUpdate(ctx context.Context, arg GetPolicyByIDForUpdateParams) (Policy, error)
@@ -45,23 +53,31 @@ type Querier interface {
 	GetPolicyTypeByIDForUpdate(ctx context.Context, id int64) (PolicyType, error)
 	// request_id is unique per monthly partition; the latest one wins.
 	GetReservationByRequestID(ctx context.Context, requestID string) (Reservation, error)
-	GetUnitByID(ctx context.Context, id int64) (Unit, error)
-	GetUnitByIDForUpdate(ctx context.Context, id int64) (Unit, error)
 	GetUsageValue(ctx context.Context, arg GetUsageValueParams) (decimal.Decimal, error)
+	// The whole catalog, in id order: what the engine computes from.
+	ListAllParameters(ctx context.Context) ([]Parameter, error)
 	ListCustomPolicies(ctx context.Context, arg ListCustomPoliciesParams) ([]CustomPolicy, error)
+	ListCustomPolicyDetails(ctx context.Context, customPolicyIds []int64) ([]CustomPolicyDetail, error)
+	ListParameters(ctx context.Context, arg ListParametersParams) ([]Parameter, error)
 	ListPolicies(ctx context.Context, arg ListPoliciesParams) ([]Policy, error)
+	// What each parameter depends on through the system and custom policies
+	// acting on it (their type's parameter): their range, their measure (unless
+	// it is the parameter itself: a charge capped in what it charged) and their
+	// details' bases. exclude_policy_id leaves out a policy being rewritten.
+	ListPolicyDependencies(ctx context.Context, excludePolicyID int64) ([]ListPolicyDependenciesRow, error)
+	// The details of the given policies, each policy's in range order.
+	ListPolicyDetails(ctx context.Context, policyIds []int64) ([]PolicyDetail, error)
 	ListPolicyGroups(ctx context.Context, arg ListPolicyGroupsParams) ([]PolicyGroup, error)
 	ListPolicyTypes(ctx context.Context, arg ListPolicyTypesParams) ([]PolicyType, error)
-	ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, error)
 	ListUsageLedger(ctx context.Context, arg ListUsageLedgerParams) ([]UsageLedger, error)
 	Lock(ctx context.Context, key int64) error
 	// updated_at is set by the trigger: the time of the transition.
 	TransitionReservation(ctx context.Context, arg TransitionReservationParams) (*time.Time, error)
 	UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicyParams) (CustomPolicy, error)
+	UpdateParameter(ctx context.Context, arg UpdateParameterParams) (Parameter, error)
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error)
 	UpdatePolicyType(ctx context.Context, arg UpdatePolicyTypeParams) (PolicyType, error)
 	UpdateReservationStatus(ctx context.Context, arg UpdateReservationStatusParams) (int64, error)
-	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 )
 
@@ -43,4 +44,9 @@ type Tx interface {
 
 type PolicyResolver interface {
 	Resolve(context.Context, policy.ResolveRequest) ([]policy.Policy, error)
+}
+
+// ParameterCatalog serves the parameters the engine computes.
+type ParameterCatalog interface {
+	Catalog(context.Context) (parameter.Catalog, error)
 }

@@ -48,43 +48,52 @@ Application settings live in `e2e/application.yaml`. Knobs: `E2E_APP_CPUS`
 
 * 6 policy groups: PERSONAL / MERCHANT x T1 / T2 / T3, VND. Limits scale by
   tier (T1 1x, T2 5x, T3 20x).
-* System policies per group. Units and policy types come from the
-  baseline catalog. A policy's kind (from its type) picks the strategy:
-  LIMIT, WAIVER, FEE, DISCOUNT or TAX (TXN_FEE, TXN_DISCOUNT, TXN_TAX). The
-  row says how its value is read: `unit` (what a LIMIT / WAIVER measures, or
-  what a charge cap counts), `base` (what a charge percentage is of;
-  empty = flat), `operator` (LIMIT only), `cap` (most a charge takes per
-  transaction with window TRANSACTION, or per window in its unit). Responses list each side's `charges` by kind, all positive: the side pays FEE + TAX - DISCOUNT.
+* System policies per group. Parameters and policy types come from the
+  baseline catalog. The engine computes parameters in dependency order:
+  AMOUNT and COUNT (1) from the transaction; FEE, FEE_DISCOUNT, CASHBACK and
+  TAX as the sum of the CHARGE policies adding to them; DISCOUNT =
+  min(FEE_DISCOUNT, FEE) + min(CASHBACK, AMOUNT) and NET_FEE = FEE -
+  min(FEE_DISCOUNT, FEE) by expression. A policy type has a kind (LIMIT,
+  WAIVER, CHARGE) and the parameter it acts on (TXN_FEE adds to FEE,
+  TXN_DISCOUNT to FEE_DISCOUNT, TXN_CASHBACK to CASHBACK, TXN_TAX to TAX;
+  NO_FEE_TRANSACTION waives FEE). The policy row says where it applies and
+  its measure (what a LIMIT / WAIVER counts, or what a charge window cap
+  counts); its details hold the numbers, one per range of its range
+  parameter. Every seeded policy has one detail, 0 to no end, picked by
+  AMOUNT: its `value_type` (charges: FLAT, or PERCENTAGE of `base`),
+  `operator` (LIMIT only), `value` and `cap`. Responses list each side's
+  reported parameters as `charges`, all positive: the side pays FEE + TAX -
+  DISCOUNT.
 
-  | Type | Selector | Window | Unit / base | Rule |
+  | Type | Selector | Window | Measure / base | Rule |
   |---|---|---|---|---|
-  | COIN_MIN | OUT | - | unit BALANCE | >= 0; config for accounting (policy is_enforced false: not evaluated here) |
-  | TXN_MIN | OUT | - | unit AMOUNT | >= 1,000 |
-  | TXN_MAX | OUT | - | unit AMOUNT | <= 20M x tier |
-  | TOTAL_MAX | OUT | DAILY | unit AMOUNT | <= 100M x tier |
-  | TOTAL_MAX | OUT | MONTHLY | unit AMOUNT | <= 1B x tier |
-  | TOTAL_MAX | OUT | DAILY | unit COUNT | <= 2,000 x tier transactions |
-  | NO_FEE_TRANSACTION | TRANSFER OUT | MONTHLY | unit COUNT | first 5 free |
+  | COIN_MIN | OUT | - | measure BALANCE | >= 0; config for accounting (policy is_enforced false: not evaluated here) |
+  | TXN_MIN | OUT | - | measure AMOUNT | >= 1,000 |
+  | TXN_MAX | OUT | - | measure AMOUNT | <= 20M x tier |
+  | TOTAL_MAX | OUT | DAILY | measure AMOUNT | <= 100M x tier |
+  | TOTAL_MAX | OUT | MONTHLY | measure AMOUNT | <= 1B x tier |
+  | TOTAL_MAX | OUT | DAILY | measure COUNT | <= 2,000 x tier transactions |
+  | NO_FEE_TRANSACTION | TRANSFER OUT | MONTHLY | measure COUNT | first 5 free |
   | TXN_FEE | TRANSFER OUT | - | flat | 1,100 |
   | TXN_FEE | PAYMENT OUT | - | base AMOUNT | 0.5% of the amount |
   | TXN_DISCOUNT | OUT, T3 only | - | base FEE | 10% off the fee (at most the fee) |
   | TXN_TAX | OUT | - | base NET_FEE | 10% of fee minus fee discounts |
-  | COIN_MAX | IN | - | unit BALANCE | <= 100B; config for accounting |
-  | TOTAL_MAX | IN | DAILY | unit AMOUNT | <= 500M x tier (x10 merchant) |
+  | COIN_MAX | IN | - | measure BALANCE | <= 100B; config for accounting |
+  | TOTAL_MAX | IN | DAILY | measure AMOUNT | <= 500M x tier (x10 merchant) |
   | TXN_FEE | PAYMENT IN, merchants | - | base AMOUNT | 1% |
 
 * 1000 wallets `e2e-w-0001..1000`: MERCHANT when i % 10 = 0, tier by i % 3
   (1 T1, 2 T2, 0 T3). `k6/lib.js` uses the same formula.
 * Custom policies for wallets 1..500, by profile i % 5: 0 TIGHT (daily cap
   2M, which produces REJECTED), 1 VIP (10B daily, 500M per transaction),
-  2 FEE_FREE (plus 1% cashback on PAYMENT: TXN_DISCOUNT on base AMOUNT,
-  at most 50,000 a month: window MONTHLY, unit AMOUNT, cap 50,000),
+  2 FEE_FREE (plus 1% cashback on PAYMENT: TXN_CASHBACK on base AMOUNT,
+  at most 50,000 a month: window MONTHLY, measure CASHBACK, cap 50,000),
   3 PROMO (flat fee 2,000, 50% fee discount), 4 APP_CAP (APP channel
   5M/day, 50 transactions/day). Every 50th wallet also has an expired
   override that must be ignored.
 * A custom policy overrides the system one with the same identity: type,
-  selectors, window and unit. The base and cap are not part of it, so a
-  custom flat fee replaces a system percentage fee of the same scope.
+  selectors, window and measure. Its details are not part of it, so a custom
+  flat fee replaces a system percentage fee of the same scope.
 
 ## Suites
 

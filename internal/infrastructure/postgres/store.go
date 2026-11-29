@@ -18,7 +18,7 @@ import (
 
 // audit log entities
 const (
-	entityUnit         = "unit"
+	entityParameter    = "parameter"
 	entityPolicyType   = "policy_type"
 	entityPolicyGroup  = "policy_group"
 	entityPolicy       = "policy"

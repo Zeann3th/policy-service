@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"github.com/zeann3th/policy-service/internal/core"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 )
 
@@ -20,12 +21,13 @@ type Service interface {
 }
 
 type service struct {
-	store    Store
-	policies PolicyResolver
+	store      Store
+	policies   PolicyResolver
+	parameters ParameterCatalog
 }
 
-func NewService(store Store, policies PolicyResolver) Service {
-	return &service{store: store, policies: policies}
+func NewService(store Store, policies PolicyResolver, parameters ParameterCatalog) Service {
+	return &service{store: store, policies: policies, parameters: parameters}
 }
 
 // Reserve evaluates a transaction against both wallets' policies and, when
@@ -51,6 +53,10 @@ func (s *service) Reserve(ctx context.Context, request ReserveRequest) (ReserveR
 	if err != nil {
 		return ReserveResponse{}, err
 	}
+	catalog, err := s.parameters.Catalog(ctx)
+	if err != nil {
+		return ReserveResponse{}, fmt.Errorf("parameter catalog: %w", err)
+	}
 
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -71,7 +77,7 @@ func (s *service) Reserve(ctx context.Context, request ReserveRequest) (ReserveR
 		return ReserveResponse{}, err
 	}
 
-	response, err := s.reserve(ctx, value, senderPolicies, receiverPolicies)
+	response, err := s.reserve(ctx, value, catalog, senderPolicies, receiverPolicies)
 	if err != nil {
 		// the caller may be gone; the reservation must not stay PROCESSING
 		failErr := s.store.Fail(context.WithoutCancel(ctx), value.ID, value.CreatedAt)
@@ -208,14 +214,14 @@ func resolveParty(ctx context.Context, resolver PolicyResolver, request policy.R
 	return policies, nil
 }
 
-func (s *service) reserve(ctx context.Context, value Reservation, senderPolicies, receiverPolicies []policy.Policy) (ReserveResponse, error) {
+func (s *service) reserve(ctx context.Context, value Reservation, catalog parameter.Catalog, senderPolicies, receiverPolicies []policy.Policy) (ReserveResponse, error) {
 	var response ReserveResponse
 	err := s.store.Transact(ctx, []string{value.Sender.WalletID, value.Receiver.WalletID}, func(tx Tx) error {
-		sender, senderEntries, err := evaluateSide(ctx, tx, value, value.Sender.WalletID, senderPolicies)
+		sender, senderEntries, err := evaluateSide(ctx, tx, value, catalog, value.Sender.WalletID, senderPolicies)
 		if err != nil {
 			return err
 		}
-		receiver, receiverEntries, err := evaluateSide(ctx, tx, value, value.Receiver.WalletID, receiverPolicies)
+		receiver, receiverEntries, err := evaluateSide(ctx, tx, value, catalog, value.Receiver.WalletID, receiverPolicies)
 		if err != nil {
 			return err
 		}
@@ -242,10 +248,10 @@ func (s *service) reserve(ctx context.Context, value Reservation, senderPolicies
 	return response, err
 }
 
-func evaluateSide(ctx context.Context, tx Tx, value Reservation, walletID string, policies []policy.Policy) (PartyResult, []LedgerEntry, error) {
+func evaluateSide(ctx context.Context, tx Tx, value Reservation, catalog parameter.Catalog, walletID string, policies []policy.Policy) (PartyResult, []LedgerEntry, error) {
 	usage := make(map[UsageKey]decimal.Decimal)
 	for _, p := range policies {
-		if !tracked(p) {
+		if !tracked(p, catalog) {
 			continue
 		}
 		key := usageKey(walletID, p, value.CreatedAt)
@@ -255,5 +261,5 @@ func evaluateSide(ctx context.Context, tx Tx, value Reservation, walletID string
 		}
 		usage[key] = current
 	}
-	return evaluate(walletID, value.Amount, policies, usage, value.CreatedAt)
+	return evaluate(walletID, value.Amount, policies, catalog, usage, value.CreatedAt)
 }

@@ -39,7 +39,7 @@ func (s *policyServiceStub) CreateCustomPolicy(_ context.Context, walletID strin
 }
 
 func TestGetPolicyConfigReturnsResponseDirectly(t *testing.T) {
-	service := &policyServiceStub{response: policy.GetConfigResponse{Rules: []policy.Rule{{PolicyType: "TXN_MAX", Kind: policy.KindLimit, Unit: policy.UnitAmount, Direction: policy.DirectionOut, WindowType: policy.WindowDaily, Source: policy.SourceSystem}}}}
+	service := &policyServiceStub{response: policy.GetConfigResponse{Rules: []policy.Rule{{PolicyType: "TXN_MAX", Kind: policy.KindLimit, Measure: "AMOUNT", Direction: policy.DirectionOut, WindowType: policy.WindowDaily, Source: policy.SourceSystem}}}}
 	response := performPolicyRequest(service, "/v1/policies?walletType=PERSONAL&currency=USD&tier=TIER_1&walletId=wallet-123&transactionType=TRANSFER_OUT")
 
 	if response.Code != http.StatusOK {
@@ -95,7 +95,7 @@ func TestHandleErrorMapsStatusAndMessage(t *testing.T) {
 
 func TestCreateCustomPolicyAcceptsWindowType(t *testing.T) {
 	service := &policyServiceStub{}
-	response := performPolicyJSONRequest(service, http.MethodPost, "/v1/policies/custom/wallet-123", `{"policyTypeId":1,"unitId":1,"windowType":"DAILY","operator":"LTE","value":"1000","updatedBy":"admin"}`)
+	response := performPolicyJSONRequest(service, http.MethodPost, "/v1/policies/custom/wallet-123", `{"policyTypeId":1,"measureParameterId":1,"windowType":"DAILY","details":[{"operator":"LTE","value":"1000"}],"updatedBy":"admin"}`)
 
 	if response.Code != http.StatusCreated {
 		t.Fatalf("status/body = %d %s", response.Code, response.Body.String())
@@ -107,10 +107,25 @@ func TestCreateCustomPolicyAcceptsWindowType(t *testing.T) {
 
 func TestCreateCustomPolicyRejectsInvalidWindowType(t *testing.T) {
 	service := &policyServiceStub{}
-	response := performPolicyJSONRequest(service, http.MethodPost, "/v1/policies/custom/wallet-123", `{"policyTypeId":1,"windowType":"YEARLY","operator":"LTE","value":"1000","updatedBy":"admin"}`)
+	response := performPolicyJSONRequest(service, http.MethodPost, "/v1/policies/custom/wallet-123", `{"policyTypeId":1,"windowType":"YEARLY","details":[{"operator":"LTE","value":"1000"}],"updatedBy":"admin"}`)
 
 	if response.Code != http.StatusBadRequest || service.called {
 		t.Fatalf("status/body/called = %d %s %t", response.Code, response.Body.String(), service.called)
+	}
+}
+
+func TestCreateCustomPolicyValidatesEachDetail(t *testing.T) {
+	for name, body := range map[string]string{
+		"no details":        `{"policyTypeId":1,"details":[],"updatedBy":"admin"}`,
+		"detail value":      `{"policyTypeId":1,"details":[{"valueType":"FLAT"}],"updatedBy":"admin"}`,
+		"detail value type": `{"policyTypeId":1,"details":[{"valueType":"RATIO","value":"1"}],"updatedBy":"admin"}`,
+		"detail operator":   `{"policyTypeId":1,"details":[{"operator":"ABOUT","value":"1"}],"updatedBy":"admin"}`,
+	} {
+		service := &policyServiceStub{}
+		response := performPolicyJSONRequest(service, http.MethodPost, "/v1/policies/custom/wallet-123", body)
+		if response.Code != http.StatusBadRequest || service.called {
+			t.Errorf("%s: status/body/called = %d %s %t", name, response.Code, response.Body.String(), service.called)
+		}
 	}
 }
 
@@ -157,8 +172,8 @@ func TestSwaggerDocumentsEveryRoute(t *testing.T) {
 		"/v1/policies/groups/{groupId}/policies/{policyId}": {http.MethodGet, http.MethodPut, http.MethodDelete},
 		"/v1/policies/types":                                {http.MethodGet, http.MethodPost},
 		"/v1/policies/types/{typeId}":                       {http.MethodGet, http.MethodPut, http.MethodDelete},
-		"/v1/units":                                         {http.MethodGet, http.MethodPost},
-		"/v1/units/{unitId}":                                {http.MethodGet, http.MethodPut, http.MethodDelete},
+		"/v1/parameters":                                    {http.MethodGet, http.MethodPost},
+		"/v1/parameters/{parameterId}":                      {http.MethodGet, http.MethodPut, http.MethodDelete},
 	}
 	for path, methods := range expected {
 		for _, method := range methods {

@@ -6,51 +6,84 @@ BEGIN
 END
 $$ LANGUAGE plpgsql;
 
--- A policy type says what its policies do (kind);
--- a policy row holds the numbers (is_enforced, unit, base, operator,
--- window, value, cap). Units are labels. Every policy is
+-- The engine is a rule engine over parameters: named numbers it computes
+-- for each side of a transaction, in the order their dependencies give.
+-- Policy types say what their policies do (kind) and to which parameter;
+-- a policy row says where it applies (scope, window, measure, is_enforced)
+-- and its details hold the numbers, one per range (tier). Every policy is
 -- returned as config (GET /v1/policies); the engine (reserve) evaluates
--- only rows with is_enforced, and does nothing with a unit it has no
--- measure for. COIN_MIN / COIN_MAX rows are config for the accounting
--- service (is_enforced false).
-CREATE TABLE units (
+-- only rows with is_enforced, and does nothing with a policy measuring an
+-- EXTERNAL parameter. COIN_MIN / COIN_MAX rows are config for the
+-- accounting service (is_enforced false).
+
+-- A parameter is a number the engine knows for a transaction:
+--   INPUT     from the transaction: AMOUNT (its amount), COUNT (1)
+--   POLICY    the sum of the lines of the CHARGE policies whose type adds
+--             to it (0 when none applies)
+--   EXPR      expression over other parameters: + - * / ( ) min max,
+--             e.g. FEE - min(FEE_DISCOUNT, FEE)
+--   EXTERNAL  known to another service only (BALANCE): never computed;
+--             policies measuring it are config only
+-- reported parameters are the side's charges in the response. A parameter's
+-- code and source are fixed once created. The dependencies of all
+-- parameters (expressions, and the ranges and bases of the policies adding
+-- to them) never form a cycle; the application checks every write.
+CREATE TABLE parameters (
   id bigserial PRIMARY KEY,
   code text NOT NULL UNIQUE,
   description text,
+  source text NOT NULL,
+  expression text, -- EXPR only
+  reported boolean NOT NULL DEFAULT false,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz
 );
 
-INSERT INTO units (code, description) VALUES
-  ('AMOUNT', 'Money: the transaction amount, or the amount charged'),
-  ('COUNT', 'Number of transactions'),
-  ('BALANCE', 'Wallet balance; enforced by the accounting service, not on reserve');
+INSERT INTO parameters (code, description, source, expression, reported) VALUES
+  ('AMOUNT',       'The transaction amount',                          'INPUT',    NULL, false),
+  ('COUNT',        'One per transaction',                             'INPUT',    NULL, false),
+  ('BALANCE',      'Wallet balance; enforced by the accounting service', 'EXTERNAL', NULL, false),
+  ('FEE',          'Fee charged',                                     'POLICY',   NULL, true),
+  ('FEE_DISCOUNT', 'Discounts off the fee',                           'POLICY',   NULL, false),
+  ('CASHBACK',     'Discounts off the amount',                        'POLICY',   NULL, false),
+  ('DISCOUNT',     'Taken off what the side pays: fee discounts up to the fee, cashback up to the amount',
+                                                                      'EXPR',     'min(FEE_DISCOUNT, FEE) + min(CASHBACK, AMOUNT)', true),
+  ('NET_FEE',      'The fee minus the fee discounts',                 'EXPR',     'FEE - min(FEE_DISCOUNT, FEE)', false),
+  ('TAX',          'Tax charged',                                     'POLICY',   NULL, true);
 
--- A policy type says what its policies do: kind picks the strategy that
--- evaluates them, LIMIT | WAIVER | FEE | DISCOUNT | TAX. It is fixed once
--- created: every policy of the type relies on it. A new type of a known
--- kind needs no code change.
+-- A policy type says what its policies do: kind picks the behaviour,
+-- parameter what it acts on. Both are fixed once created: every policy of
+-- the type relies on them. A new type needs no code change.
+--   LIMIT   blocks a transaction whose measure breaks a bound (no parameter)
+--   WAIVER  sets its parameter (POLICY) to 0 while every waiver of it has room
+--   CHARGE  adds its policies' lines to its parameter (POLICY)
 CREATE TABLE policy_types (
   id bigserial PRIMARY KEY,
   code text NOT NULL UNIQUE,
   description text,
   kind text NOT NULL,
+  parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz
 );
 
-INSERT INTO policy_types (code, description, kind) VALUES
-  ('COIN_MIN',           'Minimum balance a wallet must keep after a transaction', 'LIMIT'),
-  ('COIN_MAX',           'Maximum balance a wallet may hold after a transaction',  'LIMIT'),
-  ('TXN_MIN',            'Minimum of a single transaction',                        'LIMIT'),
-  ('TXN_MAX',            'Maximum of a single transaction',                        'LIMIT'),
-  ('TOTAL_MAX',          'Maximum total over a window',                            'LIMIT'),
-  ('NO_FEE_TRANSACTION', 'First N transactions per window are free',               'WAIVER'),
-  ('TXN_FEE',            'Fee per transaction',                                    'FEE'),
-  ('TXN_DISCOUNT',       'Discount off the fee or the amount',                     'DISCOUNT'),
-  ('TXN_TAX',            'Tax per transaction',                                    'TAX');
+INSERT INTO policy_types (code, description, kind, parameter_id)
+SELECT t.code, t.description, t.kind, p.id
+FROM (VALUES
+  ('COIN_MIN',           'Minimum balance a wallet must keep after a transaction', 'LIMIT',  NULL),
+  ('COIN_MAX',           'Maximum balance a wallet may hold after a transaction',  'LIMIT',  NULL),
+  ('TXN_MIN',            'Minimum of a single transaction',                        'LIMIT',  NULL),
+  ('TXN_MAX',            'Maximum of a single transaction',                        'LIMIT',  NULL),
+  ('TOTAL_MAX',          'Maximum total over a window',                            'LIMIT',  NULL),
+  ('NO_FEE_TRANSACTION', 'First N transactions per window are free',               'WAIVER', 'FEE'),
+  ('TXN_FEE',            'Fee per transaction',                                    'CHARGE', 'FEE'),
+  ('TXN_DISCOUNT',       'Discount off the fee',                                   'CHARGE', 'FEE_DISCOUNT'),
+  ('TXN_CASHBACK',       'Discount off the amount',                                'CHARGE', 'CASHBACK'),
+  ('TXN_TAX',            'Tax per transaction',                                    'CHARGE', 'TAX')
+) t (code, description, kind, parameter)
+LEFT JOIN parameters p ON p.code = t.parameter;
 
 CREATE TABLE policy_groups (
   id bigserial PRIMARY KEY,
@@ -66,24 +99,20 @@ CREATE TABLE policy_groups (
 -- recorded in usage_ledger never collides across the two tables.
 CREATE SEQUENCE policy_id_seq;
 
--- A policy row is a rule of its type's kind (checked by the kind's
--- strategy in the application):
---   is_enforced  false: config only, the engine skips it
---   LIMIT      unit, operator
---   WAIVER     unit; free while usage before the transaction < value, for
---              every waiver covering it (the strictest wins)
---   FEE / DISCOUNT / TAX  base NULL (flat value) or AMOUNT | FEE | NET_FEE (value
---              is a percentage of it); optional cap: with TRANSACTION the
---              most one transaction is charged (no unit), with DAILY /
---              MONTHLY / LIFETIME the most charged per window (unit required:
---              what the cap counts)
+-- A policy row is a rule of its type's kind: where it applies and what
+-- picks its detail. Its details (policy_details) hold the numbers:
+--   is_enforced           false: config only, the engine skips it
+--   measure_parameter_id  LIMIT / WAIVER: what is measured and added to
+--                         usage (COUNT adds 1); CHARGE: what a window cap
+--                         counts, COUNT or the type's own parameter (the
+--                         amount charged); none per TRANSACTION
+--   range_parameter_id    what picks the detail (AMOUNT when not tiered)
 -- window_type: TRANSACTION = this transaction alone, nothing accumulates; DAILY / MONTHLY
 -- (UTC calendar); LIFETIME = accumulates and never resets.
--- value and cap are never negative: the kind decides the sign.
 -- policy_type_id / transaction_type / channel / direction / window_type /
--- unit_id are the identity and immutable: changing one
+-- measure_parameter_id are the identity and immutable: changing one
 -- means a new row.
--- direction: ALL | OUT | IN; operator: EQ | NEQ | GT | GTE | LT | LTE
+-- direction: ALL | OUT | IN
 CREATE TABLE policies (
   id bigint PRIMARY KEY DEFAULT nextval('policy_id_seq'),
   policy_group_id bigint NOT NULL REFERENCES policy_groups (id) ON DELETE CASCADE,
@@ -93,11 +122,8 @@ CREATE TABLE policies (
   direction text NOT NULL DEFAULT 'ALL',
   window_type text NOT NULL DEFAULT 'TRANSACTION',
   is_enforced boolean NOT NULL DEFAULT true,
-  unit_id bigint REFERENCES units (id) ON DELETE RESTRICT,
-  base text, -- FEE / DISCOUNT / TAX only; NULL: flat
-  operator text, -- LIMIT only
-  value numeric(24, 4) NOT NULL,
-  cap numeric(24, 4), -- FEE / DISCOUNT / TAX: most charged per transaction, or per window (in unit)
+  measure_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT,
+  range_parameter_id bigint NOT NULL REFERENCES parameters (id) ON DELETE RESTRICT,
   effective_from timestamptz NOT NULL DEFAULT now(),
   effective_to timestamptz, -- NULL: effective with no end
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -111,13 +137,46 @@ CREATE UNIQUE INDEX policies_identity_idx ON policies (
   channel,
   direction,
   window_type,
-  unit_id
+  measure_parameter_id
 ) NULLS NOT DISTINCT;
 
 CREATE INDEX policies_group_page_idx ON policies (policy_group_id, id);
 
 -- resolve: a group's policies effective now
 CREATE INDEX policies_group_effective_idx ON policies (policy_group_id, effective_from, effective_to);
+
+-- A policy's details, one per range of its range parameter: the
+-- transaction takes the detail whose [range_from, range_to) holds the
+-- range parameter, and is priced by that detail alone (no detail holds it:
+-- the policy does not apply). A policy that is not tiered has one detail,
+-- 0 to NULL. Ranges of one policy never overlap. Checked by the kind in
+-- the application:
+--   LIMIT   operator, value: usage over the window must satisfy it
+--   WAIVER  value: free while usage before the transaction < value, for
+--           every waiver of the parameter (the strictest wins)
+--   CHARGE  value_type FLAT (value is the amount) or PERCENTAGE (value is a
+--           percentage of base_parameter_id); optional cap: with
+--           TRANSACTION the most one transaction is charged, with DAILY /
+--           MONTHLY / LIFETIME the most charged per window, counted in the
+--           policy's measure
+-- range_from, value and cap are never negative: parameters say how they
+-- combine.
+-- operator: EQ | NEQ | GT | GTE | LT | LTE
+CREATE TABLE policy_details (
+  id bigserial PRIMARY KEY,
+  policy_id bigint NOT NULL REFERENCES policies (id) ON DELETE CASCADE,
+  range_from numeric(24, 4) NOT NULL DEFAULT 0, -- inclusive
+  range_to numeric(24, 4), -- exclusive; NULL: no end
+  value_type text, -- CHARGE only: FLAT | PERCENTAGE
+  base_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT, -- PERCENTAGE only
+  operator text, -- LIMIT only
+  value numeric(24, 4) NOT NULL,
+  cap numeric(24, 4), -- CHARGE only
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- one detail per range start; also reads a policy's details in order
+CREATE UNIQUE INDEX policy_details_range_idx ON policy_details (policy_id, range_from);
 
 CREATE TABLE custom_policies (
   id bigint PRIMARY KEY DEFAULT nextval('policy_id_seq'),
@@ -128,11 +187,8 @@ CREATE TABLE custom_policies (
   direction text NOT NULL DEFAULT 'ALL',
   window_type text NOT NULL DEFAULT 'TRANSACTION',
   is_enforced boolean NOT NULL DEFAULT true,
-  unit_id bigint REFERENCES units (id) ON DELETE RESTRICT,
-  base text, -- FEE / DISCOUNT / TAX only; NULL: flat
-  operator text, -- LIMIT only
-  value numeric(24, 4) NOT NULL,
-  cap numeric(24, 4), -- FEE / DISCOUNT / TAX: most charged per transaction, or per window (in unit)
+  measure_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT,
+  range_parameter_id bigint NOT NULL REFERENCES parameters (id) ON DELETE RESTRICT,
   effective_from timestamptz NOT NULL DEFAULT now(),
   effective_to timestamptz,
   reason text,
@@ -148,7 +204,7 @@ CREATE UNIQUE INDEX custom_policies_identity_idx ON custom_policies (
   channel,
   direction,
   window_type,
-  unit_id
+  measure_parameter_id
 ) NULLS NOT DISTINCT;
 
 CREATE INDEX custom_policies_wallet_page_idx ON custom_policies (wallet_id, id);
@@ -160,46 +216,72 @@ CREATE INDEX custom_policies_expiry_idx ON custom_policies (effective_to)
 WHERE
   effective_to IS NOT NULL;
 
+-- a custom policy's details, as policy_details
+CREATE TABLE custom_policy_details (
+  id bigserial PRIMARY KEY,
+  custom_policy_id bigint NOT NULL REFERENCES custom_policies (id) ON DELETE CASCADE,
+  range_from numeric(24, 4) NOT NULL DEFAULT 0,
+  range_to numeric(24, 4),
+  value_type text,
+  base_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT,
+  operator text,
+  value numeric(24, 4) NOT NULL,
+  cap numeric(24, 4),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX custom_policy_details_range_idx ON custom_policy_details (custom_policy_id, range_from);
+
 -- ---------------------------------------------------------------------
--- read-only views per kind, for people: each shows only the columns its
--- kind uses, with type and unit codes. The service reads the tables.
+-- read-only views per kind, for people: one row per detail, with only
+-- the columns its kind uses and type and parameter codes. The service reads the tables.
 -- ---------------------------------------------------------------------
 
--- LIMIT: the measured unit, over the window, must satisfy operator value.
+-- LIMIT: the measure, over the window, must satisfy operator value.
 CREATE VIEW limit_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.policy_group_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
   p.window_type,
-  u.code AS unit,
-  p.operator,
-  p.value,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  d.operator,
+  d.value,
   p.is_enforced,
   p.effective_from,
   p.effective_to
 FROM
   policies p
+  JOIN policy_details d ON d.policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
 WHERE
   pt.kind = 'LIMIT';
 
 CREATE VIEW custom_limit_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.wallet_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
   p.window_type,
-  u.code AS unit,
-  p.operator,
-  p.value,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  d.operator,
+  d.value,
   p.is_enforced,
   p.effective_from,
   p.effective_to,
@@ -207,45 +289,60 @@ SELECT
   p.created_by
 FROM
   custom_policies p
+  JOIN custom_policy_details d ON d.custom_policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
 WHERE
   pt.kind = 'LIMIT';
 
--- WAIVER: the fee is waived while usage of unit in the window, before the
+-- WAIVER: parameter is 0 while the measure in the window, before the
 -- transaction, is below value.
 CREATE VIEW waiver_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.policy_group_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
   p.window_type,
-  u.code AS unit,
-  p.value,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  t.code AS parameter,
+  d.value,
   p.is_enforced,
   p.effective_from,
   p.effective_to
 FROM
   policies p
+  JOIN policy_details d ON d.policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
+  JOIN parameters t ON t.id = pt.parameter_id
 WHERE
   pt.kind = 'WAIVER';
 
 CREATE VIEW custom_waiver_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.wallet_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
   p.window_type,
-  u.code AS unit,
-  p.value,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  t.code AS parameter,
+  d.value,
   p.is_enforced,
   p.effective_from,
   p.effective_to,
@@ -253,50 +350,68 @@ SELECT
   p.created_by
 FROM
   custom_policies p
+  JOIN custom_policy_details d ON d.custom_policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
+  JOIN parameters t ON t.id = pt.parameter_id
 WHERE
   pt.kind = 'WAIVER';
 
--- FEE / DISCOUNT / TAX: value flat or as a percentage of base; cap is the
--- most charged per transaction (TRANSACTION) or per window, in unit.
-
-CREATE VIEW fee_policies AS
+-- CHARGE: adds to parameter value flat or a percentage of base; cap is
+-- the most charged per transaction (TRANSACTION) or per window, in measure.
+CREATE VIEW charge_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.policy_group_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
-  p.base,
-  p.value,
   p.window_type,
-  u.code AS unit,
-  p.cap,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  t.code AS parameter,
+  d.value_type,
+  b.code AS base,
+  d.value,
+  d.cap,
   p.is_enforced,
   p.effective_from,
   p.effective_to
 FROM
   policies p
+  JOIN policy_details d ON d.policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
+  JOIN parameters t ON t.id = pt.parameter_id
+  LEFT JOIN parameters b ON b.id = d.base_parameter_id
 WHERE
-  pt.kind = 'FEE';
+  pt.kind = 'CHARGE';
 
-CREATE VIEW custom_fee_policies AS
+CREATE VIEW custom_charge_policies AS
 SELECT
   p.id,
+  d.id AS detail_id,
   p.wallet_id,
   pt.code AS policy_type,
   p.transaction_type,
   p.channel,
   p.direction,
-  p.base,
-  p.value,
   p.window_type,
-  u.code AS unit,
-  p.cap,
+  m.code AS measure,
+  r.code AS range_parameter,
+  d.range_from,
+  d.range_to,
+  t.code AS parameter,
+  d.value_type,
+  b.code AS base,
+  d.value,
+  d.cap,
   p.is_enforced,
   p.effective_from,
   p.effective_to,
@@ -304,106 +419,14 @@ SELECT
   p.created_by
 FROM
   custom_policies p
+  JOIN custom_policy_details d ON d.custom_policy_id = p.id
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
+  JOIN parameters r ON r.id = p.range_parameter_id
+  LEFT JOIN parameters m ON m.id = p.measure_parameter_id
+  JOIN parameters t ON t.id = pt.parameter_id
+  LEFT JOIN parameters b ON b.id = d.base_parameter_id
 WHERE
-  pt.kind = 'FEE';
-
-CREATE VIEW discount_policies AS
-SELECT
-  p.id,
-  p.policy_group_id,
-  pt.code AS policy_type,
-  p.transaction_type,
-  p.channel,
-  p.direction,
-  p.base,
-  p.value,
-  p.window_type,
-  u.code AS unit,
-  p.cap,
-  p.is_enforced,
-  p.effective_from,
-  p.effective_to
-FROM
-  policies p
-  JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
-WHERE
-  pt.kind = 'DISCOUNT';
-
-CREATE VIEW custom_discount_policies AS
-SELECT
-  p.id,
-  p.wallet_id,
-  pt.code AS policy_type,
-  p.transaction_type,
-  p.channel,
-  p.direction,
-  p.base,
-  p.value,
-  p.window_type,
-  u.code AS unit,
-  p.cap,
-  p.is_enforced,
-  p.effective_from,
-  p.effective_to,
-  p.reason,
-  p.created_by
-FROM
-  custom_policies p
-  JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
-WHERE
-  pt.kind = 'DISCOUNT';
-
-CREATE VIEW tax_policies AS
-SELECT
-  p.id,
-  p.policy_group_id,
-  pt.code AS policy_type,
-  p.transaction_type,
-  p.channel,
-  p.direction,
-  p.base,
-  p.value,
-  p.window_type,
-  u.code AS unit,
-  p.cap,
-  p.is_enforced,
-  p.effective_from,
-  p.effective_to
-FROM
-  policies p
-  JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
-WHERE
-  pt.kind = 'TAX';
-
-CREATE VIEW custom_tax_policies AS
-SELECT
-  p.id,
-  p.wallet_id,
-  pt.code AS policy_type,
-  p.transaction_type,
-  p.channel,
-  p.direction,
-  p.base,
-  p.value,
-  p.window_type,
-  u.code AS unit,
-  p.cap,
-  p.is_enforced,
-  p.effective_from,
-  p.effective_to,
-  p.reason,
-  p.created_by
-FROM
-  custom_policies p
-  JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
-WHERE
-  pt.kind = 'TAX';
+  pt.kind = 'CHARGE';
 
 -- ---------------------------------------------------------------------
 -- audit logs: native range partitions by month via pg_partman
@@ -411,7 +434,7 @@ WHERE
 -- ---------------------------------------------------------------------
 CREATE TABLE policy_audit_logs (
   id bigserial,
-  entity text NOT NULL, -- unit | policy_type | policy_group | policy | custom_policy
+  entity text NOT NULL, -- parameter | policy_type | policy_group | policy | custom_policy
   entity_key text NOT NULL,
   action text NOT NULL, -- INSERT | UPDATE | DELETE
   old_value jsonb,
@@ -436,12 +459,13 @@ SELECT
 
 -- ---------------------------------------------------------------------
 -- usages: running totals per wallet and scope. The scope comes from the
--- type, selectors, window and unit of the matched policy, never from a policy id, so usage
+-- type, selectors, window and measure of the matched policy, never from a policy id, so usage
 -- outlives policy edits. Stateless policies (window TRANSACTION) have no row.
 -- window_start: the day (DAILY), the first day of the month (MONTHLY) or
 -- 1970-01-01 (LIFETIME), in UTC.
--- unit COUNT adds 1 to value, unit AMOUNT adds the money measured (the
--- transaction amount for LIMIT / WAIVER, the amount charged for FEE / DISCOUNT / TAX).
+-- Each transaction adds its measure: 1 for COUNT, the parameter's value
+-- otherwise (AMOUNT: the transaction amount), or for a CHARGE capped in its
+-- own parameter, the amount charged.
 -- List partitions reject any window_type other than the three below.
 -- ---------------------------------------------------------------------
 CREATE TABLE usages (
@@ -451,7 +475,7 @@ CREATE TABLE usages (
   channel text NOT NULL DEFAULT 'ALL',
   direction text NOT NULL DEFAULT 'ALL',
   window_type text NOT NULL,
-  unit_id bigint NOT NULL REFERENCES units (id) ON DELETE RESTRICT,
+  parameter_id bigint NOT NULL REFERENCES parameters (id) ON DELETE RESTRICT, -- the measure
   window_start date NOT NULL,
   value numeric(24, 4) NOT NULL DEFAULT 0,
   PRIMARY KEY (
@@ -461,7 +485,7 @@ CREATE TABLE usages (
     channel,
     direction,
     window_type,
-    unit_id,
+    parameter_id,
     window_start
   )
 )
@@ -559,9 +583,9 @@ CREATE TABLE usage_ledger (
   channel text NOT NULL,
   direction text NOT NULL,
   window_type text NOT NULL,
-  unit_id bigint NOT NULL REFERENCES units (id) ON DELETE RESTRICT,
+  parameter_id bigint NOT NULL REFERENCES parameters (id) ON DELETE RESTRICT, -- the measure
   window_start date NOT NULL,
-  delta numeric(24, 4) NOT NULL, -- RESERVE: 1 for COUNT, the amount for AMOUNT; RELEASE: the negation
+  delta numeric(24, 4) NOT NULL, -- RESERVE: what the measure added; RELEASE: the negation
   -- audit snapshot
   policy_id bigint, -- id in policies or custom_policies (shared policy_id_seq)
   policy_type_code text NOT NULL,
@@ -579,7 +603,7 @@ CREATE TABLE usage_ledger (
     channel,
     direction,
     window_type,
-    unit_id
+    parameter_id
   ),
   FOREIGN KEY (reservation_id, reservation_created_at)
     REFERENCES reservations (id, created_at) ON DELETE RESTRICT
@@ -611,8 +635,8 @@ WHERE
 -- ---------------------------------------------------------------------
 -- updated_at triggers: fire only when the row actually changed
 -- ---------------------------------------------------------------------
-CREATE TRIGGER units_set_updated_at
-BEFORE UPDATE ON units FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
+CREATE TRIGGER parameters_set_updated_at
+BEFORE UPDATE ON parameters FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
 EXECUTE FUNCTION set_updated_at ();
 
 CREATE TRIGGER policy_types_set_updated_at

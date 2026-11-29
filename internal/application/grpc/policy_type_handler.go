@@ -20,7 +20,11 @@ func (h *policyTypeHandler) CreatePolicyType(ctx context.Context, request *pb.Cr
 	if err := enum[policy.Kind]("kind", request.Kind); err != nil {
 		return nil, err
 	}
-	response, err := h.service.Create(ctx, policy.CreatePolicyTypeRequest{Code: request.Code, Description: request.Description, Kind: policy.Kind(request.Kind), Active: request.Active, UpdatedBy: request.UpdatedBy})
+	parameterID, err := optionalID(request.GetParameterId())
+	if err != nil {
+		return nil, err
+	}
+	response, err := h.service.Create(ctx, policy.CreatePolicyTypeRequest{Code: request.Code, Description: request.Description, Kind: policy.Kind(request.Kind), ParameterID: parameterID, Active: request.Active, UpdatedBy: request.UpdatedBy})
 	if err != nil {
 		return nil, grpcError(err)
 	}

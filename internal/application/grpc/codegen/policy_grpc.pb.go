@@ -19,253 +19,253 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UnitService_CreateUnit_FullMethodName = "/policy.ui.grpc.UnitService/CreateUnit"
-	UnitService_GetUnit_FullMethodName    = "/policy.ui.grpc.UnitService/GetUnit"
-	UnitService_ListUnits_FullMethodName  = "/policy.ui.grpc.UnitService/ListUnits"
-	UnitService_UpdateUnit_FullMethodName = "/policy.ui.grpc.UnitService/UpdateUnit"
-	UnitService_DeleteUnit_FullMethodName = "/policy.ui.grpc.UnitService/DeleteUnit"
+	ParameterService_CreateParameter_FullMethodName = "/policy.ui.grpc.ParameterService/CreateParameter"
+	ParameterService_GetParameter_FullMethodName    = "/policy.ui.grpc.ParameterService/GetParameter"
+	ParameterService_ListParameters_FullMethodName  = "/policy.ui.grpc.ParameterService/ListParameters"
+	ParameterService_UpdateParameter_FullMethodName = "/policy.ui.grpc.ParameterService/UpdateParameter"
+	ParameterService_DeleteParameter_FullMethodName = "/policy.ui.grpc.ParameterService/DeleteParameter"
 )
 
-// UnitServiceClient is the client API for UnitService service.
+// ParameterServiceClient is the client API for ParameterService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-type UnitServiceClient interface {
-	CreateUnit(ctx context.Context, in *CreateUnitRequest, opts ...grpc.CallOption) (*Unit, error)
-	GetUnit(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*Unit, error)
-	ListUnits(ctx context.Context, in *PageRequest, opts ...grpc.CallOption) (*UnitPage, error)
-	UpdateUnit(ctx context.Context, in *UpdateUnitRequest, opts ...grpc.CallOption) (*Unit, error)
-	DeleteUnit(ctx context.Context, in *DeleteByIdRequest, opts ...grpc.CallOption) (*DeleteResponse, error)
+type ParameterServiceClient interface {
+	CreateParameter(ctx context.Context, in *CreateParameterRequest, opts ...grpc.CallOption) (*Parameter, error)
+	GetParameter(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*Parameter, error)
+	ListParameters(ctx context.Context, in *PageRequest, opts ...grpc.CallOption) (*ParameterPage, error)
+	UpdateParameter(ctx context.Context, in *UpdateParameterRequest, opts ...grpc.CallOption) (*Parameter, error)
+	DeleteParameter(ctx context.Context, in *DeleteByIdRequest, opts ...grpc.CallOption) (*DeleteResponse, error)
 }
 
-type unitServiceClient struct {
+type parameterServiceClient struct {
 	cc grpc.ClientConnInterface
 }
 
-func NewUnitServiceClient(cc grpc.ClientConnInterface) UnitServiceClient {
-	return &unitServiceClient{cc}
+func NewParameterServiceClient(cc grpc.ClientConnInterface) ParameterServiceClient {
+	return &parameterServiceClient{cc}
 }
 
-func (c *unitServiceClient) CreateUnit(ctx context.Context, in *CreateUnitRequest, opts ...grpc.CallOption) (*Unit, error) {
+func (c *parameterServiceClient) CreateParameter(ctx context.Context, in *CreateParameterRequest, opts ...grpc.CallOption) (*Parameter, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Unit)
-	err := c.cc.Invoke(ctx, UnitService_CreateUnit_FullMethodName, in, out, cOpts...)
+	out := new(Parameter)
+	err := c.cc.Invoke(ctx, ParameterService_CreateParameter_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *unitServiceClient) GetUnit(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*Unit, error) {
+func (c *parameterServiceClient) GetParameter(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*Parameter, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Unit)
-	err := c.cc.Invoke(ctx, UnitService_GetUnit_FullMethodName, in, out, cOpts...)
+	out := new(Parameter)
+	err := c.cc.Invoke(ctx, ParameterService_GetParameter_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *unitServiceClient) ListUnits(ctx context.Context, in *PageRequest, opts ...grpc.CallOption) (*UnitPage, error) {
+func (c *parameterServiceClient) ListParameters(ctx context.Context, in *PageRequest, opts ...grpc.CallOption) (*ParameterPage, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UnitPage)
-	err := c.cc.Invoke(ctx, UnitService_ListUnits_FullMethodName, in, out, cOpts...)
+	out := new(ParameterPage)
+	err := c.cc.Invoke(ctx, ParameterService_ListParameters_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *unitServiceClient) UpdateUnit(ctx context.Context, in *UpdateUnitRequest, opts ...grpc.CallOption) (*Unit, error) {
+func (c *parameterServiceClient) UpdateParameter(ctx context.Context, in *UpdateParameterRequest, opts ...grpc.CallOption) (*Parameter, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Unit)
-	err := c.cc.Invoke(ctx, UnitService_UpdateUnit_FullMethodName, in, out, cOpts...)
+	out := new(Parameter)
+	err := c.cc.Invoke(ctx, ParameterService_UpdateParameter_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *unitServiceClient) DeleteUnit(ctx context.Context, in *DeleteByIdRequest, opts ...grpc.CallOption) (*DeleteResponse, error) {
+func (c *parameterServiceClient) DeleteParameter(ctx context.Context, in *DeleteByIdRequest, opts ...grpc.CallOption) (*DeleteResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteResponse)
-	err := c.cc.Invoke(ctx, UnitService_DeleteUnit_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, ParameterService_DeleteParameter_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// UnitServiceServer is the server API for UnitService service.
-// All implementations must embed UnimplementedUnitServiceServer
+// ParameterServiceServer is the server API for ParameterService service.
+// All implementations must embed UnimplementedParameterServiceServer
 // for forward compatibility.
-type UnitServiceServer interface {
-	CreateUnit(context.Context, *CreateUnitRequest) (*Unit, error)
-	GetUnit(context.Context, *IdRequest) (*Unit, error)
-	ListUnits(context.Context, *PageRequest) (*UnitPage, error)
-	UpdateUnit(context.Context, *UpdateUnitRequest) (*Unit, error)
-	DeleteUnit(context.Context, *DeleteByIdRequest) (*DeleteResponse, error)
-	mustEmbedUnimplementedUnitServiceServer()
+type ParameterServiceServer interface {
+	CreateParameter(context.Context, *CreateParameterRequest) (*Parameter, error)
+	GetParameter(context.Context, *IdRequest) (*Parameter, error)
+	ListParameters(context.Context, *PageRequest) (*ParameterPage, error)
+	UpdateParameter(context.Context, *UpdateParameterRequest) (*Parameter, error)
+	DeleteParameter(context.Context, *DeleteByIdRequest) (*DeleteResponse, error)
+	mustEmbedUnimplementedParameterServiceServer()
 }
 
-// UnimplementedUnitServiceServer must be embedded to have
+// UnimplementedParameterServiceServer must be embedded to have
 // forward compatible implementations.
 //
 // NOTE: this should be embedded by value instead of pointer to avoid a nil
 // pointer dereference when methods are called.
-type UnimplementedUnitServiceServer struct{}
+type UnimplementedParameterServiceServer struct{}
 
-func (UnimplementedUnitServiceServer) CreateUnit(context.Context, *CreateUnitRequest) (*Unit, error) {
-	return nil, status.Error(codes.Unimplemented, "method CreateUnit not implemented")
+func (UnimplementedParameterServiceServer) CreateParameter(context.Context, *CreateParameterRequest) (*Parameter, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateParameter not implemented")
 }
-func (UnimplementedUnitServiceServer) GetUnit(context.Context, *IdRequest) (*Unit, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetUnit not implemented")
+func (UnimplementedParameterServiceServer) GetParameter(context.Context, *IdRequest) (*Parameter, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetParameter not implemented")
 }
-func (UnimplementedUnitServiceServer) ListUnits(context.Context, *PageRequest) (*UnitPage, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListUnits not implemented")
+func (UnimplementedParameterServiceServer) ListParameters(context.Context, *PageRequest) (*ParameterPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListParameters not implemented")
 }
-func (UnimplementedUnitServiceServer) UpdateUnit(context.Context, *UpdateUnitRequest) (*Unit, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateUnit not implemented")
+func (UnimplementedParameterServiceServer) UpdateParameter(context.Context, *UpdateParameterRequest) (*Parameter, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateParameter not implemented")
 }
-func (UnimplementedUnitServiceServer) DeleteUnit(context.Context, *DeleteByIdRequest) (*DeleteResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeleteUnit not implemented")
+func (UnimplementedParameterServiceServer) DeleteParameter(context.Context, *DeleteByIdRequest) (*DeleteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteParameter not implemented")
 }
-func (UnimplementedUnitServiceServer) mustEmbedUnimplementedUnitServiceServer() {}
-func (UnimplementedUnitServiceServer) testEmbeddedByValue()                     {}
+func (UnimplementedParameterServiceServer) mustEmbedUnimplementedParameterServiceServer() {}
+func (UnimplementedParameterServiceServer) testEmbeddedByValue()                          {}
 
-// UnsafeUnitServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to UnitServiceServer will
+// UnsafeParameterServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ParameterServiceServer will
 // result in compilation errors.
-type UnsafeUnitServiceServer interface {
-	mustEmbedUnimplementedUnitServiceServer()
+type UnsafeParameterServiceServer interface {
+	mustEmbedUnimplementedParameterServiceServer()
 }
 
-func RegisterUnitServiceServer(s grpc.ServiceRegistrar, srv UnitServiceServer) {
-	// If the following call panics, it indicates UnimplementedUnitServiceServer was
+func RegisterParameterServiceServer(s grpc.ServiceRegistrar, srv ParameterServiceServer) {
+	// If the following call panics, it indicates UnimplementedParameterServiceServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
 	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
 		t.testEmbeddedByValue()
 	}
-	s.RegisterService(&UnitService_ServiceDesc, srv)
+	s.RegisterService(&ParameterService_ServiceDesc, srv)
 }
 
-func _UnitService_CreateUnit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateUnitRequest)
+func _ParameterService_CreateParameter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateParameterRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UnitServiceServer).CreateUnit(ctx, in)
+		return srv.(ParameterServiceServer).CreateParameter(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UnitService_CreateUnit_FullMethodName,
+		FullMethod: ParameterService_CreateParameter_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UnitServiceServer).CreateUnit(ctx, req.(*CreateUnitRequest))
+		return srv.(ParameterServiceServer).CreateParameter(ctx, req.(*CreateParameterRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _UnitService_GetUnit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _ParameterService_GetParameter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(IdRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UnitServiceServer).GetUnit(ctx, in)
+		return srv.(ParameterServiceServer).GetParameter(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UnitService_GetUnit_FullMethodName,
+		FullMethod: ParameterService_GetParameter_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UnitServiceServer).GetUnit(ctx, req.(*IdRequest))
+		return srv.(ParameterServiceServer).GetParameter(ctx, req.(*IdRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _UnitService_ListUnits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _ParameterService_ListParameters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PageRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UnitServiceServer).ListUnits(ctx, in)
+		return srv.(ParameterServiceServer).ListParameters(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UnitService_ListUnits_FullMethodName,
+		FullMethod: ParameterService_ListParameters_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UnitServiceServer).ListUnits(ctx, req.(*PageRequest))
+		return srv.(ParameterServiceServer).ListParameters(ctx, req.(*PageRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _UnitService_UpdateUnit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateUnitRequest)
+func _ParameterService_UpdateParameter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateParameterRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UnitServiceServer).UpdateUnit(ctx, in)
+		return srv.(ParameterServiceServer).UpdateParameter(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UnitService_UpdateUnit_FullMethodName,
+		FullMethod: ParameterService_UpdateParameter_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UnitServiceServer).UpdateUnit(ctx, req.(*UpdateUnitRequest))
+		return srv.(ParameterServiceServer).UpdateParameter(ctx, req.(*UpdateParameterRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _UnitService_DeleteUnit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _ParameterService_DeleteParameter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteByIdRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UnitServiceServer).DeleteUnit(ctx, in)
+		return srv.(ParameterServiceServer).DeleteParameter(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UnitService_DeleteUnit_FullMethodName,
+		FullMethod: ParameterService_DeleteParameter_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UnitServiceServer).DeleteUnit(ctx, req.(*DeleteByIdRequest))
+		return srv.(ParameterServiceServer).DeleteParameter(ctx, req.(*DeleteByIdRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-// UnitService_ServiceDesc is the grpc.ServiceDesc for UnitService service.
+// ParameterService_ServiceDesc is the grpc.ServiceDesc for ParameterService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
-var UnitService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "policy.ui.grpc.UnitService",
-	HandlerType: (*UnitServiceServer)(nil),
+var ParameterService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "policy.ui.grpc.ParameterService",
+	HandlerType: (*ParameterServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "CreateUnit",
-			Handler:    _UnitService_CreateUnit_Handler,
+			MethodName: "CreateParameter",
+			Handler:    _ParameterService_CreateParameter_Handler,
 		},
 		{
-			MethodName: "GetUnit",
-			Handler:    _UnitService_GetUnit_Handler,
+			MethodName: "GetParameter",
+			Handler:    _ParameterService_GetParameter_Handler,
 		},
 		{
-			MethodName: "ListUnits",
-			Handler:    _UnitService_ListUnits_Handler,
+			MethodName: "ListParameters",
+			Handler:    _ParameterService_ListParameters_Handler,
 		},
 		{
-			MethodName: "UpdateUnit",
-			Handler:    _UnitService_UpdateUnit_Handler,
+			MethodName: "UpdateParameter",
+			Handler:    _ParameterService_UpdateParameter_Handler,
 		},
 		{
-			MethodName: "DeleteUnit",
-			Handler:    _UnitService_DeleteUnit_Handler,
+			MethodName: "DeleteParameter",
+			Handler:    _ParameterService_DeleteParameter_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

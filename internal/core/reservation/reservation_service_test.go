@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"github.com/zeann3th/policy-service/internal/core"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 )
 
@@ -100,7 +101,7 @@ func reserveRequest(amount string) ReserveRequest {
 }
 
 func dailyLimit(direction policy.Direction) policy.Policy {
-	value := p(1, policy.KindLimit, policy.UnitAmount, policy.WindowDaily, policy.OpLTE, "1000")
+	value := p(1, pAmount, policy.WindowDaily, policy.OpLTE, "1000")
 	value.Direction = direction
 	return value
 }
@@ -111,7 +112,7 @@ func policies() resolverStub {
 
 func TestReserveAddsUsageForBothSides(t *testing.T) {
 	store := &storeStub{}
-	response, err := NewService(store, policies()).Reserve(context.Background(), reserveRequest("400"))
+	response, err := NewService(store, policies(), catalogStub{}).Reserve(context.Background(), reserveRequest("400"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestReserveAddsUsageForBothSides(t *testing.T) {
 
 func TestReserveRejectsWithoutAddingUsage(t *testing.T) {
 	store := &storeStub{}
-	response, err := NewService(store, policies()).Reserve(context.Background(), reserveRequest("1500"))
+	response, err := NewService(store, policies(), catalogStub{}).Reserve(context.Background(), reserveRequest("1500"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestReserveRejectsWithoutAddingUsage(t *testing.T) {
 
 func TestReserveRequiresPoliciesOnBothSides(t *testing.T) {
 	store := &storeStub{}
-	_, err := NewService(store, resolverStub{policy.DirectionOut: {dailyLimit(policy.DirectionOut)}}).Reserve(context.Background(), reserveRequest("1"))
+	_, err := NewService(store, resolverStub{policy.DirectionOut: {dailyLimit(policy.DirectionOut)}}, catalogStub{}).Reserve(context.Background(), reserveRequest("1"))
 	if !errors.Is(err, core.ErrBadRequest) || store.created {
 		t.Fatalf("err = %v, created = %v", err, store.created)
 	}
@@ -147,7 +148,7 @@ func TestReserveRequiresPoliciesOnBothSides(t *testing.T) {
 
 func TestReserveMarksFailedWhenTransactionFails(t *testing.T) {
 	store := &storeStub{applyErr: errors.New("db down")}
-	_, err := NewService(store, policies()).Reserve(context.Background(), reserveRequest("400"))
+	_, err := NewService(store, policies(), catalogStub{}).Reserve(context.Background(), reserveRequest("400"))
 	if err == nil || !store.failed {
 		t.Fatalf("err = %v, failed = %v", err, store.failed)
 	}
@@ -159,7 +160,7 @@ func TestReserveValidatesRequest(t *testing.T) {
 		"too precise":  reserveRequest("1.00001"),
 		"same wallets": func() ReserveRequest { r := reserveRequest("1"); r.Receiver.WalletID = "s"; return r }(),
 	} {
-		if _, err := NewService(&storeStub{}, policies()).Reserve(context.Background(), request); !errors.Is(err, core.ErrBadRequest) {
+		if _, err := NewService(&storeStub{}, policies(), catalogStub{}).Reserve(context.Background(), request); !errors.Is(err, core.ErrBadRequest) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -175,7 +176,7 @@ func reserved(status Status) *storeStub {
 
 func TestReleaseReversesReserveEntries(t *testing.T) {
 	store := reserved(StatusReserved)
-	response, err := NewService(store, policies()).Release(context.Background(), "req-1")
+	response, err := NewService(store, policies(), catalogStub{}).Release(context.Background(), "req-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,11 +195,11 @@ func TestReleaseReversesReserveEntries(t *testing.T) {
 func TestReleaseOnlyReserved(t *testing.T) {
 	for _, status := range []Status{StatusProcessing, StatusRejected, StatusFailed} {
 		store := reserved(status)
-		if _, err := NewService(store, policies()).Release(context.Background(), "req-1"); !errors.Is(err, core.ErrConflict) || store.locked != nil {
+		if _, err := NewService(store, policies(), catalogStub{}).Release(context.Background(), "req-1"); !errors.Is(err, core.ErrConflict) || store.locked != nil {
 			t.Errorf("%s: err = %v, locked = %v", status, err, store.locked)
 		}
 	}
-	if _, err := NewService(reserved(StatusReserved), policies()).Release(context.Background(), "other"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := NewService(reserved(StatusReserved), policies(), catalogStub{}).Release(context.Background(), "other"); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("unknown request: err = %v", err)
 	}
 }
@@ -206,7 +207,7 @@ func TestReleaseOnlyReserved(t *testing.T) {
 func TestReleaseIsIdempotent(t *testing.T) {
 	store := reserved(StatusReleased)
 	store.found.UpdatedAt = &releasedAt
-	response, err := NewService(store, policies()).Release(context.Background(), "req-1")
+	response, err := NewService(store, policies(), catalogStub{}).Release(context.Background(), "req-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +221,7 @@ func TestReleaseLosingARaceReturnsTheWinnersResponse(t *testing.T) {
 	store.transitionErr = core.ErrConflict
 	winner := store.found
 	winner.Status, winner.UpdatedAt = StatusReleased, &releasedAt
-	service := NewService(&racedStore{storeStub: store, after: winner}, policies())
+	service := NewService(&racedStore{storeStub: store, after: winner}, policies(), catalogStub{})
 
 	response, err := service.Release(context.Background(), "req-1")
 	if err != nil || response.Status != StatusReleased || !response.ResponseTime.Equal(releasedAt) {
@@ -243,3 +244,8 @@ func (s *racedStore) Find(ctx context.Context, requestID string) (Reservation, e
 	}
 	return s.storeStub.Find(ctx, requestID)
 }
+
+// catalogStub serves the test catalog (see evaluate_test.go).
+type catalogStub struct{}
+
+func (catalogStub) Catalog(context.Context) (parameter.Catalog, error) { return catalog, nil }

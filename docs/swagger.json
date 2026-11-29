@@ -77,6 +77,273 @@
                 }
             }
         },
+        "/v1/parameters": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parameters"
+                ],
+                "summary": "List parameters",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.parameterPageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parameters"
+                ],
+                "summary": "Create a parameter",
+                "parameters": [
+                    {
+                        "description": "Parameter",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/parameter.CreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/parameter.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/parameters/{parameterId}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parameters"
+                ],
+                "summary": "Get a parameter",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Parameter ID",
+                        "name": "parameterId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/parameter.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "The code and source are immutable; a new expression is checked like on create.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parameters"
+                ],
+                "summary": "Update a parameter",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Parameter ID",
+                        "name": "parameterId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Mutable parameter fields",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/parameter.UpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/parameter.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parameters"
+                ],
+                "summary": "Delete a parameter",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Parameter ID",
+                        "name": "parameterId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Audit actor",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/core.ActorRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/core.AppError"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/policies": {
             "get": {
                 "description": "Returns active system policies merged with active wallet-specific overrides. An override replaces only an exact policy type, transaction type, channel, direction, and window type match.",
@@ -1368,273 +1635,6 @@
                     }
                 }
             }
-        },
-        "/v1/units": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Units"
-                ],
-                "summary": "List units",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "default": 1,
-                        "description": "Page number",
-                        "name": "page",
-                        "in": "query"
-                    },
-                    {
-                        "maximum": 100,
-                        "minimum": 1,
-                        "type": "integer",
-                        "default": 20,
-                        "description": "Page size",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/http.unitPageResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Units"
-                ],
-                "summary": "Create a unit",
-                "parameters": [
-                    {
-                        "description": "Unit",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/unit.CreateRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/unit.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    }
-                }
-            }
-        },
-        "/v1/units/{unitId}": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Units"
-                ],
-                "summary": "Get a unit",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Unit ID",
-                        "name": "unitId",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/unit.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "The unit code is immutable.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Units"
-                ],
-                "summary": "Update a unit",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Unit ID",
-                        "name": "unitId",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Mutable unit fields",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/unit.UpdateRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/unit.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Units"
-                ],
-                "summary": "Delete a unit",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Unit ID",
-                        "name": "unitId",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Audit actor",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/core.ActorRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/core.AppError"
-                        }
-                    }
-                }
-            }
         }
     },
     "definitions": {
@@ -1654,7 +1654,7 @@
                         "type": "string",
                         "enum": [
                             "all",
-                            "units",
+                            "parameters",
                             "policy:types",
                             "policy:groups",
                             "policies",
@@ -1738,6 +1738,29 @@
                 }
             }
         },
+        "http.parameterPageResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/parameter.Response"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "page": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "http.policyGroupPageResponse": {
             "type": "object",
             "properties": {
@@ -1807,75 +1830,164 @@
                 }
             }
         },
-        "http.unitPageResponse": {
+        "parameter.CreateRequest": {
             "type": "object",
+            "required": [
+                "code",
+                "source",
+                "updatedBy"
+            ],
             "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/unit.Response"
-                    }
+                "active": {
+                    "type": "boolean"
                 },
-                "limit": {
-                    "type": "integer",
-                    "example": 20
+                "code": {
+                    "type": "string",
+                    "example": "NET_FEE"
                 },
-                "page": {
-                    "type": "integer",
-                    "example": 1
+                "description": {
+                    "type": "string"
                 },
-                "total": {
-                    "type": "integer",
-                    "example": 1
+                "expression": {
+                    "description": "Expression is required for EXPR and absent otherwise: + - * / ( ),\nmin and max over parameter codes and numbers.",
+                    "type": "string",
+                    "example": "FEE - min(FEE_DISCOUNT, FEE)"
+                },
+                "reported": {
+                    "description": "Reported lists the parameter in a side's charges; defaults to false.",
+                    "type": "boolean"
+                },
+                "source": {
+                    "description": "Source is fixed once created: POLICY (charges add to it), EXPR (its\nexpression) or EXTERNAL (another service's).",
+                    "enum": [
+                        "POLICY",
+                        "EXPR",
+                        "EXTERNAL"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/parameter.Source"
+                        }
+                    ]
+                },
+                "updatedBy": {
+                    "type": "string",
+                    "example": "admin"
                 }
             }
         },
-        "policy.Base": {
+        "parameter.Response": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "NET_FEE"
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expression": {
+                    "type": "string",
+                    "example": "FEE - min(FEE_DISCOUNT, FEE)"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "reported": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "enum": [
+                        "INPUT",
+                        "POLICY",
+                        "EXPR",
+                        "EXTERNAL"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/parameter.Source"
+                        }
+                    ]
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
+        "parameter.Source": {
             "type": "string",
             "enum": [
-                "AMOUNT",
-                "FEE",
-                "NET_FEE"
+                "INPUT",
+                "POLICY",
+                "EXPR",
+                "EXTERNAL"
             ],
             "x-enum-comments": {
-                "BaseAmount": "the transaction amount",
-                "BaseFee": "the total fee",
-                "BaseNetFee": "the fee minus fee-based discounts"
+                "SourceExpr": "its expression over other parameters",
+                "SourceExternal": "known to another service only: never computed",
+                "SourceInput": "from the transaction (Amount, Count)",
+                "SourcePolicy": "the sum of the lines of the CHARGE policies adding to it"
             },
             "x-enum-varnames": [
-                "BaseAmount",
-                "BaseFee",
-                "BaseNetFee"
+                "SourceInput",
+                "SourcePolicy",
+                "SourceExpr",
+                "SourceExternal"
             ]
+        },
+        "parameter.UpdateRequest": {
+            "type": "object",
+            "required": [
+                "active",
+                "reported",
+                "updatedBy"
+            ],
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expression": {
+                    "type": "string",
+                    "example": "FEE - min(FEE_DISCOUNT, FEE)"
+                },
+                "reported": {
+                    "type": "boolean"
+                },
+                "updatedBy": {
+                    "type": "string",
+                    "example": "admin"
+                }
+            }
         },
         "policy.CreateCustomPolicyRequest": {
             "type": "object",
             "required": [
+                "details",
                 "policyTypeId",
-                "updatedBy",
-                "value"
+                "updatedBy"
             ],
             "properties": {
-                "base": {
-                    "description": "Base makes a charge a percentage of it; absent: flat amount.",
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "description": "Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with\nwindow TRANSACTION (optional), or per window in its unit (required\nwith DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.",
-                    "type": "string",
-                    "example": "50000"
-                },
                 "channel": {
                     "type": "string"
+                },
+                "details": {
+                    "description": "Details are the policy's ranges and their numbers; their ranges may\nnot overlap. An update replaces them all.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailRequest"
+                    }
                 },
                 "direction": {
                     "enum": [
@@ -1902,23 +2014,15 @@
                     "description": "IsEnforced false keeps the policy out of the engine: it is only\nreturned as config (e.g. balance limits for accounting). Defaults to\ntrue on create and keeps the current value on update.",
                     "type": "boolean"
                 },
-                "operator": {
-                    "description": "Operator compares a LIMIT; required for LIMIT, absent otherwise.",
-                    "enum": [
-                        "EQ",
-                        "NEQ",
-                        "GT",
-                        "GTE",
-                        "LT",
-                        "LTE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Operator"
-                        }
-                    ]
+                "measureParameterId": {
+                    "description": "MeasureParameterID (parameters table) is what a LIMIT or WAIVER\nmeasures and adds to usage (COUNT adds 1), or what a CHARGE's window\ncap counts (COUNT, or the type's parameter: the amount charged).\nRequired for LIMIT and WAIVER, and for a CHARGE over DAILY / MONTHLY /\nLIFETIME; absent for a CHARGE per TRANSACTION.",
+                    "type": "integer"
                 },
                 "policyTypeId": {
+                    "type": "integer"
+                },
+                "rangeParameterId": {
+                    "description": "RangeParameterID (parameters table) is what picks the detail a\ntransaction takes; it may not depend on what the policy acts on.\nDefaults to AMOUNT on create and keeps the current value on update.",
                     "type": "integer"
                 },
                 "reason": {
@@ -1927,16 +2031,8 @@
                 "transactionType": {
                     "type": "string"
                 },
-                "unitId": {
-                    "description": "UnitID (units table) is what a LIMIT or WAIVER measures, or what an\ncharge's window cap counts; required for LIMIT and WAIVER, and for a\ncharge over DAILY / MONTHLY / LIFETIME; absent for a charge per\nTRANSACTION.",
-                    "type": "integer"
-                },
                 "updatedBy": {
                     "type": "string"
-                },
-                "value": {
-                    "type": "string",
-                    "example": "10000"
                 },
                 "windowType": {
                     "enum": [
@@ -1979,31 +2075,21 @@
         "policy.CreatePolicyRequest": {
             "type": "object",
             "required": [
+                "details",
                 "policyTypeId",
-                "updatedBy",
-                "value"
+                "updatedBy"
             ],
             "properties": {
-                "base": {
-                    "description": "Base makes a charge a percentage of it; absent: flat amount.",
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "description": "Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with\nwindow TRANSACTION (optional), or per window in its unit (required\nwith DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.",
-                    "type": "string",
-                    "example": "50000"
-                },
                 "channel": {
                     "type": "string"
+                },
+                "details": {
+                    "description": "Details are the policy's ranges and their numbers; their ranges may\nnot overlap. An update replaces them all.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailRequest"
+                    }
                 },
                 "direction": {
                     "enum": [
@@ -2030,38 +2116,22 @@
                     "description": "IsEnforced false keeps the policy out of the engine: it is only\nreturned as config (e.g. balance limits for accounting). Defaults to\ntrue on create and keeps the current value on update.",
                     "type": "boolean"
                 },
-                "operator": {
-                    "description": "Operator compares a LIMIT; required for LIMIT, absent otherwise.",
-                    "enum": [
-                        "EQ",
-                        "NEQ",
-                        "GT",
-                        "GTE",
-                        "LT",
-                        "LTE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Operator"
-                        }
-                    ]
+                "measureParameterId": {
+                    "description": "MeasureParameterID (parameters table) is what a LIMIT or WAIVER\nmeasures and adds to usage (COUNT adds 1), or what a CHARGE's window\ncap counts (COUNT, or the type's parameter: the amount charged).\nRequired for LIMIT and WAIVER, and for a CHARGE over DAILY / MONTHLY /\nLIFETIME; absent for a CHARGE per TRANSACTION.",
+                    "type": "integer"
                 },
                 "policyTypeId": {
+                    "type": "integer"
+                },
+                "rangeParameterId": {
+                    "description": "RangeParameterID (parameters table) is what picks the detail a\ntransaction takes; it may not depend on what the policy acts on.\nDefaults to AMOUNT on create and keeps the current value on update.",
                     "type": "integer"
                 },
                 "transactionType": {
                     "type": "string"
                 },
-                "unitId": {
-                    "description": "UnitID (units table) is what a LIMIT or WAIVER measures, or what an\ncharge's window cap counts; required for LIMIT and WAIVER, and for a\ncharge over DAILY / MONTHLY / LIFETIME; absent for a charge per\nTRANSACTION.",
-                    "type": "integer"
-                },
                 "updatedBy": {
                     "type": "string"
-                },
-                "value": {
-                    "type": "string",
-                    "example": "10000"
                 },
                 "windowType": {
                     "enum": [
@@ -2096,19 +2166,21 @@
                     "type": "string"
                 },
                 "kind": {
-                    "description": "Kind picks the strategy that evaluates the type's policies; fixed\nonce created.",
+                    "description": "Kind is what the type's policies do; fixed once created.",
                     "enum": [
                         "LIMIT",
                         "WAIVER",
-                        "FEE",
-                        "DISCOUNT",
-                        "TAX"
+                        "CHARGE"
                     ],
                     "allOf": [
                         {
                             "$ref": "#/definitions/policy.Kind"
                         }
                     ]
+                },
+                "parameterId": {
+                    "description": "ParameterID (parameters table, source POLICY) is what the policies\nact on: the parameter a WAIVER waives or a CHARGE adds to. Required\nfor WAIVER and CHARGE, absent for LIMIT; fixed once created.",
+                    "type": "integer"
                 },
                 "updatedBy": {
                     "type": "string"
@@ -2118,21 +2190,6 @@
         "policy.CustomPolicyResponse": {
             "type": "object",
             "properties": {
-                "base": {
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "type": "string"
-                },
                 "channel": {
                     "type": "string"
                 },
@@ -2142,6 +2199,12 @@
                 },
                 "createdBy": {
                     "type": "string"
+                },
+                "details": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailResponse"
+                    }
                 },
                 "direction": {
                     "enum": [
@@ -2169,6 +2232,114 @@
                 "isEnforced": {
                     "type": "boolean"
                 },
+                "measureParameterId": {
+                    "type": "integer"
+                },
+                "policyTypeId": {
+                    "type": "integer"
+                },
+                "rangeParameterId": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "transactionType": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "walletId": {
+                    "type": "string"
+                },
+                "windowType": {
+                    "enum": [
+                        "TRANSACTION",
+                        "DAILY",
+                        "MONTHLY",
+                        "LIFETIME"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.WindowType"
+                        }
+                    ]
+                }
+            }
+        },
+        "policy.DetailRequest": {
+            "type": "object",
+            "required": [
+                "value"
+            ],
+            "properties": {
+                "baseParameterId": {
+                    "description": "BaseParameterID (parameters table) is what a PERCENTAGE is a\npercentage of; absent otherwise.",
+                    "type": "integer"
+                },
+                "cap": {
+                    "description": "Cap is the most a charge takes: per transaction with window\nTRANSACTION (optional), or per window in the policy's unit (required\nwith DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.",
+                    "type": "string",
+                    "example": "50000"
+                },
+                "operator": {
+                    "description": "Operator compares a LIMIT; required for LIMIT, absent otherwise.",
+                    "enum": [
+                        "EQ",
+                        "NEQ",
+                        "GT",
+                        "GTE",
+                        "LT",
+                        "LTE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.Operator"
+                        }
+                    ]
+                },
+                "rangeFrom": {
+                    "description": "RangeFrom starts the range (inclusive); defaults to 0.",
+                    "type": "string",
+                    "example": "0"
+                },
+                "rangeTo": {
+                    "description": "RangeTo ends the range (exclusive); absent: no end.",
+                    "type": "string",
+                    "example": "1000000"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "10000"
+                },
+                "valueType": {
+                    "description": "ValueType says how a CHARGE reads value: FLAT, the amount, or\nPERCENTAGE, a percentage of the base parameter. Required for CHARGE,\nabsent for LIMIT and WAIVER.",
+                    "enum": [
+                        "FLAT",
+                        "PERCENTAGE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.ValueType"
+                        }
+                    ]
+                }
+            }
+        },
+        "policy.DetailResponse": {
+            "type": "object",
+            "properties": {
+                "baseParameterId": {
+                    "type": "integer"
+                },
+                "cap": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
                 "operator": {
                     "enum": [
                         "EQ",
@@ -2184,39 +2355,25 @@
                         }
                     ]
                 },
-                "policyTypeId": {
-                    "type": "integer"
-                },
-                "reason": {
-                    "type": "string"
-                },
-                "transactionType": {
-                    "type": "string"
-                },
-                "unitId": {
-                    "type": "integer"
-                },
-                "updatedAt": {
+                "rangeFrom": {
                     "type": "string",
-                    "format": "date-time"
+                    "example": "0"
+                },
+                "rangeTo": {
+                    "type": "string"
                 },
                 "value": {
                     "type": "string",
                     "example": "10000"
                 },
-                "walletId": {
-                    "type": "string"
-                },
-                "windowType": {
+                "valueType": {
                     "enum": [
-                        "TRANSACTION",
-                        "DAILY",
-                        "MONTHLY",
-                        "LIFETIME"
+                        "FLAT",
+                        "PERCENTAGE"
                     ],
                     "allOf": [
                         {
-                            "$ref": "#/definitions/policy.WindowType"
+                            "$ref": "#/definitions/policy.ValueType"
                         }
                     ]
                 }
@@ -2251,23 +2408,17 @@
             "enum": [
                 "LIMIT",
                 "WAIVER",
-                "FEE",
-                "DISCOUNT",
-                "TAX"
+                "CHARGE"
             ],
             "x-enum-comments": {
-                "KindDiscount": "taken off; at most the fee (or the amount, for cashback); publishes NET_FEE",
-                "KindFee": "paid; zero while a waiver applies; publishes base FEE",
-                "KindLimit": "blocks a transaction that breaks a bound",
-                "KindTax": "paid, on any base",
-                "KindWaiver": "waives the fee while usage is under a bound"
+                "KindCharge": "adds its lines to its parameter",
+                "KindLimit": "blocks a transaction whose measure breaks a bound",
+                "KindWaiver": "sets its parameter to 0 while every waiver of it has room"
             },
             "x-enum-varnames": [
                 "KindLimit",
                 "KindWaiver",
-                "KindFee",
-                "KindDiscount",
-                "KindTax"
+                "KindCharge"
             ]
         },
         "policy.Operator": {
@@ -2317,27 +2468,18 @@
         "policy.PolicyResponse": {
             "type": "object",
             "properties": {
-                "base": {
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "type": "string"
-                },
                 "channel": {
                     "type": "string"
                 },
                 "createdAt": {
                     "type": "string",
                     "format": "date-time"
+                },
+                "details": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailResponse"
+                    }
                 },
                 "direction": {
                     "enum": [
@@ -2365,20 +2507,8 @@
                 "isEnforced": {
                     "type": "boolean"
                 },
-                "operator": {
-                    "enum": [
-                        "EQ",
-                        "NEQ",
-                        "GT",
-                        "GTE",
-                        "LT",
-                        "LTE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Operator"
-                        }
-                    ]
+                "measureParameterId": {
+                    "type": "integer"
                 },
                 "policyGroupId": {
                     "type": "integer"
@@ -2386,19 +2516,15 @@
                 "policyTypeId": {
                     "type": "integer"
                 },
+                "rangeParameterId": {
+                    "type": "integer"
+                },
                 "transactionType": {
                     "type": "string"
-                },
-                "unitId": {
-                    "type": "integer"
                 },
                 "updatedAt": {
                     "type": "string",
                     "format": "date-time"
-                },
-                "value": {
-                    "type": "string",
-                    "example": "10000"
                 },
                 "windowType": {
                     "enum": [
@@ -2438,15 +2564,16 @@
                     "enum": [
                         "LIMIT",
                         "WAIVER",
-                        "FEE",
-                        "DISCOUNT",
-                        "TAX"
+                        "CHARGE"
                     ],
                     "allOf": [
                         {
                             "$ref": "#/definitions/policy.Kind"
                         }
                     ]
+                },
+                "parameterId": {
+                    "type": "integer"
                 },
                 "updatedAt": {
                     "type": "string",
@@ -2457,23 +2584,14 @@
         "policy.Rule": {
             "type": "object",
             "properties": {
-                "base": {
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "type": "string"
-                },
                 "channel": {
                     "type": "string"
+                },
+                "details": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policy.RuleDetail"
+                    }
                 },
                 "direction": {
                     "enum": [
@@ -2491,15 +2609,67 @@
                     "enum": [
                         "LIMIT",
                         "WAIVER",
-                        "FEE",
-                        "DISCOUNT",
-                        "TAX"
+                        "CHARGE"
                     ],
                     "allOf": [
                         {
                             "$ref": "#/definitions/policy.Kind"
                         }
                     ]
+                },
+                "measure": {
+                    "type": "string",
+                    "example": "AMOUNT"
+                },
+                "parameter": {
+                    "type": "string",
+                    "example": "FEE"
+                },
+                "policyType": {
+                    "type": "string"
+                },
+                "rangeParameter": {
+                    "type": "string",
+                    "example": "AMOUNT"
+                },
+                "source": {
+                    "enum": [
+                        "SYSTEM",
+                        "USER"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.Source"
+                        }
+                    ]
+                },
+                "transactionType": {
+                    "type": "string"
+                },
+                "windowType": {
+                    "enum": [
+                        "TRANSACTION",
+                        "DAILY",
+                        "MONTHLY",
+                        "LIFETIME"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.WindowType"
+                        }
+                    ]
+                }
+            }
+        },
+        "policy.RuleDetail": {
+            "type": "object",
+            "properties": {
+                "base": {
+                    "type": "string",
+                    "example": "AMOUNT"
+                },
+                "cap": {
+                    "type": "string"
                 },
                 "operator": {
                     "enum": [
@@ -2516,41 +2686,25 @@
                         }
                     ]
                 },
-                "policyType": {
-                    "type": "string"
-                },
-                "source": {
-                    "enum": [
-                        "SYSTEM",
-                        "USER"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Source"
-                        }
-                    ]
-                },
-                "transactionType": {
-                    "type": "string"
-                },
-                "unit": {
+                "rangeFrom": {
                     "type": "string",
-                    "example": "AMOUNT"
+                    "example": "0"
+                },
+                "rangeTo": {
+                    "type": "string"
                 },
                 "value": {
                     "type": "string",
                     "example": "10000"
                 },
-                "windowType": {
+                "valueType": {
                     "enum": [
-                        "TRANSACTION",
-                        "DAILY",
-                        "MONTHLY",
-                        "LIFETIME"
+                        "FLAT",
+                        "PERCENTAGE"
                     ],
                     "allOf": [
                         {
-                            "$ref": "#/definitions/policy.WindowType"
+                            "$ref": "#/definitions/policy.ValueType"
                         }
                     ]
                 }
@@ -2570,27 +2724,17 @@
         "policy.UpdateCustomPolicyRequest": {
             "type": "object",
             "required": [
-                "updatedBy",
-                "value"
+                "details",
+                "updatedBy"
             ],
             "properties": {
-                "base": {
-                    "description": "Base makes a charge a percentage of it; absent: flat amount.",
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "description": "Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with\nwindow TRANSACTION (optional), or per window in its unit (required\nwith DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.",
-                    "type": "string",
-                    "example": "50000"
+                "details": {
+                    "description": "Details are the policy's ranges and their numbers; their ranges may\nnot overlap. An update replaces them all.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailRequest"
+                    }
                 },
                 "effectiveFrom": {
                     "description": "EffectiveFrom defaults to now on create and is required on update.",
@@ -2605,58 +2749,32 @@
                     "description": "IsEnforced false keeps the policy out of the engine: it is only\nreturned as config (e.g. balance limits for accounting). Defaults to\ntrue on create and keeps the current value on update.",
                     "type": "boolean"
                 },
-                "operator": {
-                    "description": "Operator compares a LIMIT; required for LIMIT, absent otherwise.",
-                    "enum": [
-                        "EQ",
-                        "NEQ",
-                        "GT",
-                        "GTE",
-                        "LT",
-                        "LTE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Operator"
-                        }
-                    ]
+                "rangeParameterId": {
+                    "description": "RangeParameterID (parameters table) is what picks the detail a\ntransaction takes; it may not depend on what the policy acts on.\nDefaults to AMOUNT on create and keeps the current value on update.",
+                    "type": "integer"
                 },
                 "reason": {
                     "type": "string"
                 },
                 "updatedBy": {
                     "type": "string"
-                },
-                "value": {
-                    "type": "string",
-                    "example": "10000"
                 }
             }
         },
         "policy.UpdatePolicyRequest": {
             "type": "object",
             "required": [
-                "updatedBy",
-                "value"
+                "details",
+                "updatedBy"
             ],
             "properties": {
-                "base": {
-                    "description": "Base makes a charge a percentage of it; absent: flat amount.",
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
-                },
-                "cap": {
-                    "description": "Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with\nwindow TRANSACTION (optional), or per window in its unit (required\nwith DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.",
-                    "type": "string",
-                    "example": "50000"
+                "details": {
+                    "description": "Details are the policy's ranges and their numbers; their ranges may\nnot overlap. An update replaces them all.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/policy.DetailRequest"
+                    }
                 },
                 "effectiveFrom": {
                     "description": "EffectiveFrom defaults to now on create and is required on update.",
@@ -2671,28 +2789,12 @@
                     "description": "IsEnforced false keeps the policy out of the engine: it is only\nreturned as config (e.g. balance limits for accounting). Defaults to\ntrue on create and keeps the current value on update.",
                     "type": "boolean"
                 },
-                "operator": {
-                    "description": "Operator compares a LIMIT; required for LIMIT, absent otherwise.",
-                    "enum": [
-                        "EQ",
-                        "NEQ",
-                        "GT",
-                        "GTE",
-                        "LT",
-                        "LTE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Operator"
-                        }
-                    ]
+                "rangeParameterId": {
+                    "description": "RangeParameterID (parameters table) is what picks the detail a\ntransaction takes; it may not depend on what the policy acts on.\nDefaults to AMOUNT on create and keeps the current value on update.",
+                    "type": "integer"
                 },
                 "updatedBy": {
                     "type": "string"
-                },
-                "value": {
-                    "type": "string",
-                    "example": "10000"
                 }
             }
         },
@@ -2713,6 +2815,21 @@
                     "type": "string"
                 }
             }
+        },
+        "policy.ValueType": {
+            "type": "string",
+            "enum": [
+                "FLAT",
+                "PERCENTAGE"
+            ],
+            "x-enum-comments": {
+                "ValueFlat": "value is the amount charged",
+                "ValuePercentage": "value is a percentage of the detail's base"
+            },
+            "x-enum-varnames": [
+                "ValueFlat",
+                "ValuePercentage"
+            ]
         },
         "policy.WindowType": {
             "type": "string",
@@ -2736,16 +2853,8 @@
             "type": "object",
             "properties": {
                 "base": {
-                    "enum": [
-                        "AMOUNT",
-                        "FEE",
-                        "NET_FEE"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Base"
-                        }
-                    ]
+                    "type": "string",
+                    "example": "AMOUNT"
                 },
                 "cap": {
                     "type": "string"
@@ -2756,6 +2865,9 @@
                 "charge": {
                     "description": "Charge is what this charge line comes to (never negative), after\nits window cap and before the type's own caps (a discount at most the\nfee) are applied to the totals.",
                     "type": "string"
+                },
+                "detailId": {
+                    "type": "integer"
                 },
                 "direction": {
                     "enum": [
@@ -2773,15 +2885,17 @@
                     "enum": [
                         "LIMIT",
                         "WAIVER",
-                        "FEE",
-                        "DISCOUNT",
-                        "TAX"
+                        "CHARGE"
                     ],
                     "allOf": [
                         {
                             "$ref": "#/definitions/policy.Kind"
                         }
                     ]
+                },
+                "measure": {
+                    "type": "string",
+                    "example": "AMOUNT"
                 },
                 "operator": {
                     "enum": [
@@ -2798,10 +2912,25 @@
                         }
                     ]
                 },
+                "parameter": {
+                    "type": "string",
+                    "example": "FEE"
+                },
                 "policyId": {
                     "type": "integer"
                 },
                 "policyType": {
+                    "type": "string"
+                },
+                "rangeFrom": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "rangeParameter": {
+                    "type": "string",
+                    "example": "AMOUNT"
+                },
+                "rangeTo": {
                     "type": "string"
                 },
                 "source": {
@@ -2818,10 +2947,6 @@
                 "transactionType": {
                     "type": "string"
                 },
-                "unit": {
-                    "type": "string",
-                    "example": "AMOUNT"
-                },
                 "usage": {
                     "description": "Usage is the window total including this request (not stored when rejected).",
                     "type": "string"
@@ -2829,11 +2954,22 @@
                 "value": {
                     "type": "string"
                 },
+                "valueType": {
+                    "enum": [
+                        "FLAT",
+                        "PERCENTAGE"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policy.ValueType"
+                        }
+                    ]
+                },
                 "violated": {
                     "type": "boolean"
                 },
                 "waived": {
-                    "description": "Waived (WAIVER only) is whether the waiver still had room for this\ntransaction; the fee is waived only when every waiver had room.",
+                    "description": "Waived (WAIVER only) is whether the waiver still had room for this\ntransaction; its parameter is waived only when every waiver had room.",
                     "type": "boolean"
                 },
                 "windowStart": {
@@ -2862,17 +2998,9 @@
                     "type": "string",
                     "example": "1100"
                 },
-                "kind": {
-                    "enum": [
-                        "FEE",
-                        "DISCOUNT",
-                        "TAX"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/policy.Kind"
-                        }
-                    ]
+                "parameter": {
+                    "type": "string",
+                    "example": "FEE"
                 }
             }
         },
@@ -2908,7 +3036,7 @@
                     }
                 },
                 "charges": {
-                    "description": "Charges is each charge kind's total for this side, in kind order (FEE,\nDISCOUNT, TAX). Amounts are never negative; the kind says the\ndirection: the side pays FEE + TAX - DISCOUNT.",
+                    "description": "Charges are the side's reported parameters a policy acted on, in the\norder they are computed (FEE, DISCOUNT, TAX). What each means for what\nthe side pays (FEE + TAX - DISCOUNT) is the parameter's.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/reservation.Charge"
@@ -3031,74 +3159,6 @@
                 "StatusRejected",
                 "StatusFailed"
             ]
-        },
-        "unit.CreateRequest": {
-            "type": "object",
-            "required": [
-                "code",
-                "updatedBy"
-            ],
-            "properties": {
-                "active": {
-                    "type": "boolean"
-                },
-                "code": {
-                    "type": "string",
-                    "example": "AMOUNT"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "updatedBy": {
-                    "type": "string",
-                    "example": "admin"
-                }
-            }
-        },
-        "unit.Response": {
-            "type": "object",
-            "properties": {
-                "active": {
-                    "type": "boolean"
-                },
-                "code": {
-                    "type": "string",
-                    "example": "AMOUNT"
-                },
-                "createdAt": {
-                    "type": "string",
-                    "format": "date-time"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "updatedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                }
-            }
-        },
-        "unit.UpdateRequest": {
-            "type": "object",
-            "required": [
-                "active",
-                "updatedBy"
-            ],
-            "properties": {
-                "active": {
-                    "type": "boolean"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "updatedBy": {
-                    "type": "string",
-                    "example": "admin"
-                }
-            }
         }
     }
 }

@@ -1,167 +1,99 @@
 package reservation
 
 import (
-	"fmt"
-	"slices"
-
 	"github.com/shopspring/decimal"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 )
 
-// chargeStrategy is the template for the charge kinds. For every policy of
-// its kind it prices the line on its base, lets adjust change it, applies
-// the policy's cap (per transaction or per window) and records the usage;
-// then settle turns the lines into the kind's total and publish makes it
-// available as a base to later kinds. A nil hook keeps the default. Each
-// charge kind is one value of it, registered in strategies in the order
-// they are computed, so a kind may only use bases published before it.
-type chargeStrategy struct {
-	of    policy.Kind
-	bases []policy.Base // what its policies may be a percentage of
-	// adjust changes a priced line before the cap; default: unchanged.
-	adjust func(e *evaluation, amount decimal.Decimal) decimal.Decimal
-	// settle is the kind's total from its capped lines; default: their sum.
-	settle func(e *evaluation, lines []chargeLine) decimal.Decimal
-	// publish makes the total available as a base; default: nothing.
-	publish func(e *evaluation, total decimal.Decimal)
+// chargeBehaviour adds a line per policy to its parameter: the detail's
+// value (FLAT) or a percentage of its base (PERCENTAGE), 0 while the
+// parameter is waived, at most its cap (per transaction, or per window in
+// its measure). The parameter is the sum of its lines; how it combines
+// with others (a discount at most the fee) is up to the EXPR parameters.
+type chargeBehaviour struct{}
+
+var chargeRules = []specRule{
+	requires(policy.KindCharge, fieldParameter, ": what is charged"),
+	acting(policy.KindCharge),
+	forbids(policy.KindCharge, fieldOperator, ""),
+	requires(policy.KindCharge, fieldValueType, ": FLAT or PERCENTAGE"),
+	valueType(policy.ValueFlat, forbids(policy.KindCharge, fieldBase, " with valueType FLAT: the value is the amount")),
+	valueType(policy.ValuePercentage, requires(policy.KindCharge, fieldBase, " with valueType PERCENTAGE: what the value is a percentage of")),
+	perTransaction(forbids(policy.KindCharge, fieldMeasure, " per transaction: the cap is money")),
+	accumulating(requires(policy.KindCharge, fieldCap, " with a DAILY, MONTHLY or LIFETIME window: what is charged per window")),
+	accumulating(requires(policy.KindCharge, fieldMeasure, " with a DAILY, MONTHLY or LIFETIME window: what the cap counts")),
+	computed(policy.KindCharge, fieldMeasure),
 }
 
-type chargeLine struct {
-	policy policy.Policy
-	amount decimal.Decimal
+func (chargeBehaviour) kind() policy.Kind { return policy.KindCharge }
+
+func (chargeBehaviour) checkType(parameter policy.Ref) error {
+	return checkRules(policy.Spec{Parameter: parameter}, chargeRules[:2]...)
 }
 
-var (
-	// feeStrategy: paid; zero while a waiver applies; publishes base FEE.
-	feeStrategy = chargeStrategy{
-		of:    policy.KindFee,
-		bases: []policy.Base{policy.BaseAmount},
-		adjust: func(e *evaluation, amount decimal.Decimal) decimal.Decimal {
-			if e.waived {
-				return decimal.Zero
-			}
-			return amount
-		},
-		publish: func(e *evaluation, total decimal.Decimal) { e.bases[policy.BaseFee] = total },
-	}
-	// discountStrategy: taken off what the wallet pays. Flat and fee-based discounts come off
-	// the fee (at most the fee) and publish NET_FEE; amount-based ones
-	// (cashback) are at most the amount.
-	discountStrategy = chargeStrategy{
-		of:    policy.KindDiscount,
-		bases: []policy.Base{policy.BaseAmount, policy.BaseFee},
-		settle: func(e *evaluation, lines []chargeLine) decimal.Decimal {
-			onFee, onAmount := decimal.Zero, decimal.Zero
-			for _, line := range lines {
-				if line.policy.Base == policy.BaseAmount {
-					onAmount = onAmount.Add(line.amount)
-				} else {
-					onFee = onFee.Add(line.amount)
-				}
-			}
-			fee := e.bases[policy.BaseFee]
-			onFee = decimal.Min(onFee, fee)
-			e.bases[policy.BaseNetFee] = fee.Sub(onFee)
-			return onFee.Add(decimal.Min(onAmount, e.amount))
-		},
-	}
-	// taxStrategy: paid, on any base.
-	taxStrategy = chargeStrategy{
-		of:    policy.KindTax,
-		bases: []policy.Base{policy.BaseAmount, policy.BaseFee, policy.BaseNetFee},
-	}
-)
+func (chargeBehaviour) check(spec policy.Spec) error { return checkRules(spec, chargeRules...) }
 
-func (c chargeStrategy) kind() policy.Kind { return c.of }
-
-func (c chargeStrategy) check(spec policy.Spec) error {
-	return checkRules(spec,
-		forbids(c.of, fieldOperator, ""),
-		specRule{
-			broken:  func(s policy.Spec) bool { return s.Base != "" && !slices.Contains(c.bases, s.Base) },
-			message: fmt.Sprintf("%s policies take base %v or none (flat)", c.of, c.bases),
-		},
-		perTransaction(forbids(c.of, fieldUnit, " per transaction: the cap is money")),
-		accumulating(requires(c.of, fieldCap, " with a DAILY, MONTHLY or LIFETIME window: what is charged per window")),
-		accumulating(requires(c.of, fieldUnit, " with a DAILY, MONTHLY or LIFETIME window: what the cap counts")),
-		accumulating(specRule{
-			broken:  func(s policy.Spec) bool { _, ok := measureOf(s.Unit); return s.Unit != "" && !ok },
-			message: fmt.Sprintf("a window cap counts one of %v", measured()),
-		}),
-	)
-}
-
-// process runs the template for the kind's policies; the kind's total is
-// published even when it has none, so later kinds can use its base.
-func (c chargeStrategy) process(e *evaluation, policies []policy.Policy) error {
-	lines := make([]chargeLine, 0, len(policies))
-	for _, p := range policies {
-		amount, err := price(e, p)
+// process returns the parameter's value: the sum of its lines.
+func (chargeBehaviour) process(e *evaluation, rules []rule, waived bool) (decimal.Decimal, error) {
+	total := decimal.Zero
+	for _, r := range rules {
+		amount, err := price(e, r)
 		if err != nil {
-			return err
+			return decimal.Zero, err
 		}
-		if c.adjust != nil {
-			amount = c.adjust(e, amount)
+		if waived {
+			amount = decimal.Zero
 		}
-		applied := appliedPolicy(p)
-		amount = capped(e, p, amount, &applied)
+		applied := e.appliedPolicy(r)
+		amount, err = capped(e, r, amount, &applied)
+		if err != nil {
+			return decimal.Zero, err
+		}
 		rounded := amount.Round(moneyPlaces)
 		applied.Charge = &rounded
 		e.apply(applied)
-		lines = append(lines, chargeLine{policy: p, amount: amount})
+		total = total.Add(amount)
 	}
-	total := decimal.Zero
-	if c.settle != nil {
-		total = c.settle(e, lines)
-	} else {
-		for _, line := range lines {
-			total = total.Add(line.amount)
-		}
-	}
-	if c.publish != nil {
-		c.publish(e, total)
-	}
-	if len(lines) > 0 {
-		e.result.Charges = append(e.result.Charges, Charge{Kind: c.of, Amount: total.Round(moneyPlaces)})
-	}
-	return nil
+	return total, nil
 }
 
-// price is a policy's flat value, or a percentage of its base.
-func price(e *evaluation, p policy.Policy) (decimal.Decimal, error) {
-	if p.Base == "" {
-		return p.Value, nil
+// price is a detail's flat value, or a percentage of its base.
+func price(e *evaluation, r rule) (decimal.Decimal, error) {
+	if r.detail.ValueType != policy.ValuePercentage {
+		return r.detail.Value, nil
 	}
-	base, ok := e.bases[p.Base]
-	if !ok {
-		return decimal.Zero, errorf(p, "base %s is not computed before %s", p.Base, p.Kind)
+	base, err := e.value(r.Policy, *r.detail.BaseParameterID)
+	if err != nil {
+		return decimal.Zero, err
 	}
-	return base.Mul(p.Value).Div(hundred), nil
+	return base.Mul(r.detail.Value).Div(hundred), nil
 }
 
-// capped limits a line by its cap and records what it used of it. Over a
-// TRANSACTION window the line is at most the cap; over an accumulating one,
-// what the window has charged is at most the cap, counted in the unit.
-// Without a cap the line is charged in full.
-func capped(e *evaluation, p policy.Policy, amount decimal.Decimal, applied *AppliedPolicy) decimal.Decimal {
-	if p.Cap == nil || amount.IsZero() {
-		return amount
+// capped limits a line by its detail's cap and records what it used of
+// it. Over a TRANSACTION window the line is at most the cap. Over an
+// accumulating one the window's usage is at most the cap: measured in the
+// policy's own parameter, a line counts what it charges and is cut to the
+// room left; measured in anything else (COUNT), it counts the measure and
+// is charged in full while it fits, nothing after. Without a cap the line
+// is charged in full.
+func capped(e *evaluation, r rule, amount decimal.Decimal, applied *AppliedPolicy) (decimal.Decimal, error) {
+	limit := r.detail.Cap
+	if limit == nil || amount.IsZero() {
+		return amount, nil
 	}
-	m := capMeasure(p)
-	amount = m.fit(amount, p.Cap.Sub(e.used(p)))
-	delta := decimal.Zero
-	if amount.IsPositive() {
-		delta = m.add(amount)
+	room := limit.Sub(e.used(r))
+	if !tracked(r.Policy, e.catalog) || *r.MeasureParameterID == *r.ParameterID {
+		amount = decimal.Max(decimal.Min(amount, room), decimal.Zero)
+		e.track(r, amount, *limit, applied)
+		return amount, nil
 	}
-	e.track(p, delta, *p.Cap, applied)
-	return amount
-}
-
-// capMeasure is how a cap counts a line: in the window's unit when it
-// accumulates, otherwise as money.
-func capMeasure(p policy.Policy) measure {
-	if m, ok := measureOf(p.Unit); ok && tracked(p) {
-		return m
+	delta, err := e.measured(r)
+	if err != nil {
+		return decimal.Zero, err
 	}
-	return amountMeasure{}
+	if room.LessThan(delta) {
+		amount, delta = decimal.Zero, decimal.Zero
+	}
+	e.track(r, delta, *limit, applied)
+	return amount, nil
 }

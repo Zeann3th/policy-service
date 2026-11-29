@@ -27,8 +27,9 @@ func TestSQLAndCodegenContracts(t *testing.T) {
 	}
 	policySQL := strings.ReplaceAll(string(policyQuery), "\r\n", "\n")
 	for _, want := range []string{
-		"cp.unit",
-		"cp.base",
+		"cp.measure_parameter_id",
+		"cp.range_parameter_id",
+		"pt.parameter_id",
 		"-- name: GetActiveCustomPolicies :many",
 		"JOIN policy_types pt ON pt.id = cp.policy_type_id",
 		"cp.wallet_id = $1",
@@ -49,7 +50,9 @@ func TestSQLAndCodegenContracts(t *testing.T) {
 		"policy_group.sql":  {"CreatePolicyGroup", "GetPolicyGroupByID", "DeletePolicyGroup"},
 		"policy.sql":        {"CreatePolicy", "GetPolicyByID", "ListPolicies", "CountPolicies", "UpdatePolicy", "DeletePolicy", "policy_group_id", "ORDER BY id"},
 		"custom_policy.sql": {"CreateCustomPolicy", "GetCustomPolicyByID", "ListCustomPolicies", "CountCustomPolicies", "UpdateCustomPolicy", "DeleteCustomPolicy", "wallet_id", "ORDER BY id"},
+		"policy_detail.sql": {"CreatePolicyDetail", "ListPolicyDetails", "DeletePolicyDetails", "CreateCustomPolicyDetail", "ListCustomPolicyDetails", "DeleteCustomPolicyDetails", "ORDER BY policy_id, range_from", "ORDER BY custom_policy_id, range_from"},
 		"audit.sql":         {"CreatePolicyAuditLog", "old_value", "new_value", "updated_by"},
+		"parameter.sql":     {"CreateParameter", "GetParameterByID", "ListParameters", "CountParameters", "ListAllParameters", "UpdateParameter", "DeleteParameter", "ListPolicyDependencies", "exclude_policy_id"},
 	}
 	for name, fragments := range queries {
 		data, err := os.ReadFile(filepath.Join(queryDir, name))
@@ -84,10 +87,16 @@ func readSQL(t *testing.T, path string) string {
 func TestPolicySchemaForeignKeysAndIDs(t *testing.T) {
 	sql := readSQL(t, "../../../schema.sql")
 	for _, want := range []string{
+		"CREATE TABLE parameters",
 		"CREATE TABLE policy_types",
+		"REFERENCES parameters (id) ON DELETE RESTRICT",
 		"CREATE TABLE policy_groups",
 		"CREATE TABLE policies",
 		"CREATE TABLE custom_policies",
+		"CREATE TABLE policy_details",
+		"CREATE TABLE custom_policy_details",
+		"REFERENCES policies (id) ON DELETE CASCADE",
+		"REFERENCES custom_policies (id) ON DELETE CASCADE",
 		"CREATE TABLE policy_audit_logs",
 		"CREATE TABLE usages",
 		"CREATE TABLE reservations",
@@ -115,23 +124,43 @@ func TestPolicySchemaForeignKeysAndIDs(t *testing.T) {
 	if strings.Count(sql, "id bigint PRIMARY KEY DEFAULT nextval('policy_id_seq')") != 2 {
 		t.Error("policies and custom_policies must share policy_id_seq")
 	}
+	if strings.Contains(sql, "CREATE TABLE units") || strings.Contains(sql, "unit_id") {
+		t.Error("units are parameters now")
+	}
 	policyTypes := sql[strings.Index(sql, "CREATE TABLE policy_types ("):strings.Index(sql, "INSERT INTO policy_types")]
-	for _, field := range []string{"window", "unit", "base", "operator", "cap"} {
+	if !strings.Contains(policyTypes, "parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT") {
+		t.Error("policy_types must say what parameter they act on")
+	}
+	for _, field := range []string{"window", "measure", "base", "operator", "cap"} {
 		if strings.Contains(policyTypes, field) {
 			t.Errorf("policy_types must not define %s: it belongs to the policy", field)
 		}
 	}
-	for _, table := range []string{"policies", "custom_policies"} {
-		block := sql[strings.Index(sql, "CREATE TABLE "+table+" ("):strings.Index(sql, "CREATE UNIQUE INDEX "+table+"_identity_idx")]
-		for _, want := range []string{"window_type text NOT NULL DEFAULT 'TRANSACTION'", "unit_id bigint REFERENCES units (id) ON DELETE RESTRICT", "base text,", "operator text,", "cap numeric(24, 4)"} {
+	for _, table := range []string{"policy_details", "custom_policy_details"} {
+		block := sql[strings.Index(sql, "CREATE TABLE "+table+" ("):]
+		block = block[:strings.Index(block, ");")]
+		for _, want := range []string{"range_from numeric(24, 4) NOT NULL DEFAULT 0", "range_to numeric(24, 4),", "value_type text,", "base_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT", "operator text,", "value numeric(24, 4) NOT NULL", "cap numeric(24, 4),"} {
 			if !strings.Contains(block, want) {
 				t.Errorf("%s must define %q", table, want)
 			}
 		}
+	}
+	for _, table := range []string{"policies", "custom_policies"} {
+		block := sql[strings.Index(sql, "CREATE TABLE "+table+" ("):strings.Index(sql, "CREATE UNIQUE INDEX "+table+"_identity_idx")]
+		for _, want := range []string{"window_type text NOT NULL DEFAULT 'TRANSACTION'", "measure_parameter_id bigint REFERENCES parameters (id) ON DELETE RESTRICT", "range_parameter_id bigint NOT NULL REFERENCES parameters (id) ON DELETE RESTRICT"} {
+			if !strings.Contains(block, want) {
+				t.Errorf("%s must define %q", table, want)
+			}
+		}
+		for _, numbers := range []string{"value", "base", "operator", "cap"} {
+			if strings.Contains(block, "\n  "+numbers+" ") {
+				t.Errorf("%s must not define %s: it belongs to the details", table, numbers)
+			}
+		}
 		identity := sql[strings.Index(sql, "CREATE UNIQUE INDEX "+table+"_identity_idx"):]
 		identity = identity[:strings.Index(identity, ";")]
-		if !strings.Contains(identity, "unit_id\n) NULLS NOT DISTINCT") {
-			t.Errorf("%s identity must include unit_id with NULLS NOT DISTINCT", table)
+		if !strings.Contains(identity, "measure_parameter_id\n) NULLS NOT DISTINCT") {
+			t.Errorf("%s identity must include measure_parameter_id with NULLS NOT DISTINCT", table)
 		}
 	}
 }
@@ -146,9 +175,20 @@ func TestBaselineMigrationMatchesSchema(t *testing.T) {
 }
 
 type fakePolicyQueries struct {
-	groupErr  error
-	userRows  []codegen.GetActiveCustomPoliciesRow
-	userError error
+	groupErr    error
+	userRows    []codegen.GetActiveCustomPoliciesRow
+	userError   error
+	userDetails []codegen.CustomPolicyDetail
+	groupRows   []codegen.GetPoliciesByGroupIDRow
+	details     []codegen.PolicyDetail
+}
+
+func (q *fakePolicyQueries) ListPolicyDetails(context.Context, []int64) ([]codegen.PolicyDetail, error) {
+	return q.details, nil
+}
+
+func (q *fakePolicyQueries) ListCustomPolicyDetails(context.Context, []int64) ([]codegen.CustomPolicyDetail, error) {
+	return q.userDetails, nil
 }
 
 func (q *fakePolicyQueries) GetActiveCustomPolicies(context.Context, string) ([]codegen.GetActiveCustomPoliciesRow, error) {
@@ -160,7 +200,7 @@ func (q *fakePolicyQueries) GetPolicyGroupID(context.Context, codegen.GetPolicyG
 }
 
 func (q *fakePolicyQueries) GetPoliciesByGroupID(context.Context, int64) ([]codegen.GetPoliciesByGroupIDRow, error) {
-	return nil, nil
+	return q.groupRows, nil
 }
 
 func (q *fakePolicyQueries) GetNextPolicyStart(context.Context, int64) (time.Time, error) {
@@ -185,23 +225,23 @@ func TestGetPolicyGroupIDReturnsNotFound(t *testing.T) {
 
 func TestGetActiveCustomPoliciesMapsGeneratedRows(t *testing.T) {
 	effectiveTo := time.Now().Add(time.Hour)
-	amountUnit := int64(1)
+	amount := int64(1)
 	rows := []codegen.GetActiveCustomPoliciesRow{{
-		WalletID:        "wallet-123",
-		PolicyTypeID:    7,
-		PolicyType:      "TXN_MAX",
-		TransactionType: "TRANSFER_OUT",
-		Channel:         "USSD",
-		Direction:       "OUT",
-		WindowType:      "DAILY",
-		UnitID:          &amountUnit,
-		Unit:            text(policy.UnitAmount),
-		Operator:        text(policy.OpLTE),
-		Value:           decimal.RequireFromString("100000"),
-		EffectiveFrom:   time.Now(),
-		EffectiveTo:     &effectiveTo,
+		ID:                 9,
+		WalletID:           "wallet-123",
+		PolicyTypeID:       7,
+		PolicyType:         "TXN_MAX",
+		TransactionType:    "TRANSFER_OUT",
+		Channel:            "USSD",
+		Direction:          "OUT",
+		WindowType:         "DAILY",
+		MeasureParameterID: &amount,
+		RangeParameterID:   amount,
+		EffectiveFrom:      time.Now(),
+		EffectiveTo:        &effectiveTo,
 	}}
-	store := &PolicyStore{resolverQueries: &fakePolicyQueries{userRows: rows}}
+	details := []codegen.CustomPolicyDetail{{ID: 90, CustomPolicyID: 9, Operator: text(policy.OpLTE), Value: decimal.RequireFromString("100000")}}
+	store := &PolicyStore{resolverQueries: &fakePolicyQueries{userRows: rows, userDetails: details}}
 
 	values, err := store.GetActiveCustomPolicies(context.Background(), "wallet-123")
 	if err != nil {
@@ -213,52 +253,69 @@ func TestGetActiveCustomPoliciesMapsGeneratedRows(t *testing.T) {
 	value := values[0]
 	if value.PolicyTypeID != rows[0].PolicyTypeID ||
 		value.PolicyType != rows[0].PolicyType ||
-		value.Unit != policy.UnitAmount ||
-		value.UnitID == nil || *value.UnitID != amountUnit ||
-		value.Base != "" ||
+		value.MeasureParameterID == nil || *value.MeasureParameterID != amount ||
+		value.RangeParameterID != amount ||
 		value.TransactionType != rows[0].TransactionType ||
 		value.Channel != rows[0].Channel ||
 		value.Direction != policy.DirectionOut ||
 		value.WindowType != policy.WindowDaily ||
-		value.Operator != policy.OpLTE ||
-		!value.Value.Equal(rows[0].Value) {
+		len(value.Details) != 1 ||
+		value.Details[0].ID != 90 ||
+		value.Details[0].BaseParameterID != nil ||
+		value.Details[0].Operator != policy.OpLTE ||
+		!value.Details[0].Value.Equal(details[0].Value) {
 		t.Fatalf("GetActiveCustomPolicies() value = %#v", value)
 	}
 }
 
-func TestToPoliciesMapsGeneratedRows(t *testing.T) {
+func TestGetPoliciesByGroupIDMapsRowsAndDetails(t *testing.T) {
 	rows := []codegen.GetPoliciesByGroupIDRow{
 		{
-			PolicyGroupID:   42,
-			PolicyTypeID:    7,
-			PolicyType:      "TXN_FEE",
-			TransactionType: "TRANSFER",
-			Channel:         "MOBILE",
-			Direction:       "IN",
-			WindowType:      "TRANSACTION",
-			Base:            text(policy.BaseNetFee),
-			Value:           decimal.RequireFromString("1000.2500"),
+			ID:               3,
+			PolicyGroupID:    42,
+			PolicyTypeID:     7,
+			PolicyType:       "TXN_FEE",
+			TransactionType:  "TRANSFER",
+			Channel:          "MOBILE",
+			Direction:        "IN",
+			WindowType:       "TRANSACTION",
+			RangeParameterID: 4,
+			ParameterID:      ptr(int64(9)),
 		},
 	}
+	to := decimal.RequireFromString("1000")
+	details := []codegen.PolicyDetail{
+		{ID: 30, PolicyID: 3, RangeTo: &to, ValueType: text(policy.ValuePercentage), BaseParameterID: ptr(int64(8)), Value: decimal.RequireFromString("1000.2500")},
+		{ID: 31, PolicyID: 3, RangeFrom: to, ValueType: text(policy.ValueFlat), Value: decimal.RequireFromString("5")},
+	}
+	store := &PolicyStore{resolverQueries: &fakePolicyQueries{groupRows: rows, details: details}}
 
-	values := toPolicies(rows)
-
+	values, err := store.GetPoliciesByGroupID(context.Background(), 42)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(values) != 1 {
-		t.Fatalf("toPolicies() length = %d, want 1", len(values))
+		t.Fatalf("GetPoliciesByGroupID() length = %d, want 1", len(values))
 	}
 	value := values[0]
 	if value.PolicyGroupID != rows[0].PolicyGroupID ||
 		value.PolicyTypeID != rows[0].PolicyTypeID ||
 		value.PolicyType != rows[0].PolicyType ||
-		value.UnitID != nil ||
-		value.Base != policy.BaseNetFee ||
-		value.Operator != "" ||
+		value.MeasureParameterID != nil ||
+		value.RangeParameterID != 4 ||
+		value.ParameterID == nil || *value.ParameterID != 9 ||
 		value.TransactionType != rows[0].TransactionType ||
 		value.Channel != rows[0].Channel ||
 		value.Direction != policy.DirectionIn ||
 		value.WindowType != policy.WindowTransaction ||
-		!value.Value.Equal(rows[0].Value) {
-		t.Fatalf("toPolicies() value = %#v", value)
+		len(value.Details) != 2 ||
+		value.Details[0].ValueType != policy.ValuePercentage ||
+		value.Details[0].BaseParameterID == nil || *value.Details[0].BaseParameterID != 8 ||
+		value.Details[0].RangeTo == nil || !value.Details[0].RangeTo.Equal(to) ||
+		value.Details[0].Operator != "" ||
+		!value.Details[0].Value.Equal(details[0].Value) ||
+		value.Details[1].ValueType != policy.ValueFlat || value.Details[1].RangeTo != nil {
+		t.Fatalf("GetPoliciesByGroupID() value = %#v", value)
 	}
 }
 
@@ -311,3 +368,72 @@ func TestAuditFailureRollsBackMutation(t *testing.T) {
 		t.Fatalf("policy type count = %d, mutation was not rolled back", count)
 	}
 }
+
+func TestCustomPolicyDetailsAreWrittenReplacedAndAudited(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	store := NewPolicyStore(pool)
+	wallet := fmt.Sprintf("details-%d", time.Now().UnixNano())
+	n := func(value string) *decimal.Decimal { result := decimal.RequireFromString(value); return &result }
+	enforced := true
+	amount := parameterID(t, pool, "AMOUNT")
+	// 100 to 1000: no fee; from 1000: 10% of the amount, at most 500
+	created, err := store.CreateCustomPolicy(ctx, wallet, policy.CreateCustomPolicyRequest{
+		PolicyFields: policy.PolicyFields{
+			PolicyTypeID: policyTypeID(t, pool, "TXN_FEE"), TransactionType: policy.All, Channel: policy.All,
+			Direction: policy.DirectionOut, WindowType: policy.WindowTransaction,
+			PolicyChange: policy.PolicyChange{IsEnforced: &enforced, RangeParameterID: amount, Details: []policy.DetailRequest{
+				{RangeFrom: decimal.RequireFromString("100"), RangeTo: n("1000"), ValueType: policy.ValueFlat, Value: n("0")},
+				{RangeFrom: decimal.RequireFromString("1000"), ValueType: policy.ValuePercentage, BaseParameterID: amount, Value: n("10"), Cap: n("500")},
+			}},
+		},
+		UpdatedBy: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created.Details) != 2 || created.Details[1].Cap == nil || created.Details[1].BaseParameterID == nil || *created.Details[1].BaseParameterID != *amount || created.Details[0].RangeTo == nil {
+		t.Fatalf("created = %#v", created)
+	}
+
+	effective := created.EffectiveFrom
+	updated, err := store.UpdateCustomPolicy(ctx, wallet, created.ID, policy.UpdateCustomPolicyRequest{
+		PolicyChange: policy.PolicyChange{IsEnforced: &enforced, RangeParameterID: amount, EffectiveFrom: &effective, Details: []policy.DetailRequest{
+			{ValueType: policy.ValueFlat, Value: n("1100")},
+		}},
+		UpdatedBy: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := store.GetCustomPolicy(ctx, wallet, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Details) != 1 || len(read.Details) != 1 || !read.Details[0].Value.Equal(decimal.RequireFromString("1100")) || read.Details[0].RangeTo != nil {
+		t.Fatalf("update must replace the details: updated %#v, read %#v", updated.Details, read.Details)
+	}
+
+	if err := store.DeleteCustomPolicy(ctx, wallet, created.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM custom_policy_details WHERE custom_policy_id = $1", created.ID).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	// each audit entry records the details: 2 created, 2 -> 1 updated, 1 deleted
+	var inserted, before, after, deleted int
+	if err := pool.QueryRow(ctx, `SELECT
+		  max(jsonb_array_length(new_value->'details')) FILTER (WHERE action = 'INSERT'),
+		  max(jsonb_array_length(old_value->'details')) FILTER (WHERE action = 'UPDATE'),
+		  max(jsonb_array_length(new_value->'details')) FILTER (WHERE action = 'UPDATE'),
+		  max(jsonb_array_length(old_value->'details')) FILTER (WHERE action = 'DELETE')
+		FROM policy_audit_logs WHERE entity = $1 AND entity_key = $2`, entityCustomPolicy, fmt.Sprint(created.ID)).Scan(&inserted, &before, &after, &deleted); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 || inserted != 2 || before != 2 || after != 1 || deleted != 1 {
+		t.Fatalf("details left %d; audited details insert %d, update %d -> %d, delete %d", left, inserted, before, after, deleted)
+	}
+}
+
+func ptr[T any](value T) *T { return &value }

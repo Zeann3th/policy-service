@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/zeann3th/policy-service/internal/core"
 	cachecore "github.com/zeann3th/policy-service/internal/core/cache"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 )
 
 type Service interface {
@@ -26,13 +28,14 @@ type Service interface {
 }
 
 type service struct {
-	store PolicyStore
-	rules Rules
-	cache *cachecore.Versioned
+	store      PolicyStore
+	rules      Rules
+	parameters parameter.Service
+	cache      *cachecore.Versioned
 }
 
-func NewService(store PolicyStore, rules Rules, cache *cachecore.Versioned) Service {
-	return &service{store: store, rules: rules, cache: cache}
+func NewService(store PolicyStore, rules Rules, parameters parameter.Service, cache *cachecore.Versioned) Service {
+	return &service{store: store, rules: rules, parameters: parameters, cache: cache}
 }
 
 func policyResponse(value Policy) PolicyResponse {
@@ -40,23 +43,21 @@ func policyResponse(value Policy) PolicyResponse {
 		value.WindowType = WindowTransaction
 	}
 	return PolicyResponse{
-		ID:              value.ID,
-		PolicyGroupID:   value.PolicyGroupID,
-		PolicyTypeID:    value.PolicyTypeID,
-		TransactionType: value.TransactionType,
-		Channel:         value.Channel,
-		Direction:       value.Direction,
-		WindowType:      value.WindowType,
-		IsEnforced:      value.IsEnforced,
-		UnitID:          value.UnitID,
-		Base:            value.Base,
-		Operator:        value.Operator,
-		Value:           value.Value,
-		Cap:             value.Cap,
-		EffectiveFrom:   value.EffectiveFrom,
-		EffectiveTo:     value.EffectiveTo,
-		CreatedAt:       value.CreatedAt,
-		UpdatedAt:       value.UpdatedAt,
+		ID:                 value.ID,
+		PolicyGroupID:      value.PolicyGroupID,
+		PolicyTypeID:       value.PolicyTypeID,
+		TransactionType:    value.TransactionType,
+		Channel:            value.Channel,
+		Direction:          value.Direction,
+		WindowType:         value.WindowType,
+		IsEnforced:         value.IsEnforced,
+		MeasureParameterID: value.MeasureParameterID,
+		RangeParameterID:   value.RangeParameterID,
+		Details:            detailResponses(value.Details),
+		EffectiveFrom:      value.EffectiveFrom,
+		EffectiveTo:        value.EffectiveTo,
+		CreatedAt:          value.CreatedAt,
+		UpdatedAt:          value.UpdatedAt,
 	}
 }
 
@@ -65,26 +66,32 @@ func customPolicyResponse(value CustomPolicy) CustomPolicyResponse {
 		value.WindowType = WindowTransaction
 	}
 	return CustomPolicyResponse{
-		ID:              value.ID,
-		WalletID:        value.WalletID,
-		PolicyTypeID:    value.PolicyTypeID,
-		TransactionType: value.TransactionType,
-		Channel:         value.Channel,
-		Direction:       value.Direction,
-		WindowType:      value.WindowType,
-		IsEnforced:      value.IsEnforced,
-		UnitID:          value.UnitID,
-		Base:            value.Base,
-		Operator:        value.Operator,
-		Value:           value.Value,
-		Cap:             value.Cap,
-		EffectiveFrom:   value.EffectiveFrom,
-		EffectiveTo:     value.EffectiveTo,
-		Reason:          value.Reason,
-		CreatedBy:       value.CreatedBy,
-		CreatedAt:       value.CreatedAt,
-		UpdatedAt:       value.UpdatedAt,
+		ID:                 value.ID,
+		WalletID:           value.WalletID,
+		PolicyTypeID:       value.PolicyTypeID,
+		TransactionType:    value.TransactionType,
+		Channel:            value.Channel,
+		Direction:          value.Direction,
+		WindowType:         value.WindowType,
+		IsEnforced:         value.IsEnforced,
+		MeasureParameterID: value.MeasureParameterID,
+		RangeParameterID:   value.RangeParameterID,
+		Details:            detailResponses(value.Details),
+		EffectiveFrom:      value.EffectiveFrom,
+		EffectiveTo:        value.EffectiveTo,
+		Reason:             value.Reason,
+		CreatedBy:          value.CreatedBy,
+		CreatedAt:          value.CreatedAt,
+		UpdatedAt:          value.UpdatedAt,
 	}
+}
+
+func detailResponses(values []Detail) []DetailResponse {
+	result := make([]DetailResponse, len(values))
+	for i, value := range values {
+		result[i] = DetailResponse{ID: value.ID, RangeFrom: value.RangeFrom, RangeTo: value.RangeTo, ValueType: value.ValueType, BaseParameterID: value.BaseParameterID, Operator: value.Operator, Value: value.Value, Cap: value.Cap}
+	}
+	return result
 }
 
 func (s *service) GetConfig(ctx context.Context, request GetConfigRequest) (GetConfigResponse, error) {
@@ -98,21 +105,28 @@ func (s *service) GetConfig(ctx context.Context, request GetConfigRequest) (GetC
 	}
 	policies = mergePolicies(policies, customPolicies)
 	policies = filterPoliciesByTransactionType(policies, request.TransactionType)
+	catalog, err := s.parameters.Catalog(ctx)
+	if err != nil {
+		return GetConfigResponse{}, err
+	}
 
 	response := GetConfigResponse{Rules: make([]Rule, len(policies))}
 	for i, value := range policies {
+		details := make([]RuleDetail, len(value.Details))
+		for j, detail := range value.Details {
+			details[j] = RuleDetail{RangeFrom: detail.RangeFrom, RangeTo: detail.RangeTo, ValueType: detail.ValueType, Base: catalog.Code(detail.BaseParameterID), Operator: detail.Operator, Value: detail.Value, Cap: detail.Cap}
+		}
 		response.Rules[i] = Rule{
 			PolicyType:      value.PolicyType,
 			Kind:            value.Kind,
+			Parameter:       catalog.Code(value.ParameterID),
 			TransactionType: value.TransactionType,
 			Channel:         value.Channel,
 			Direction:       value.Direction,
 			WindowType:      value.WindowType,
-			Unit:            value.Unit,
-			Base:            value.Base,
-			Operator:        value.Operator,
-			Value:           value.Value,
-			Cap:             value.Cap,
+			Measure:         catalog.Code(value.MeasureParameterID),
+			RangeParameter:  catalog.Code(&value.RangeParameterID),
+			Details:         details,
 			Source:          value.Source,
 		}
 	}
@@ -203,22 +217,20 @@ func mergePolicies(systemPolicies []Policy, customPolicies []CustomPolicy) []Pol
 	}
 	for _, customPolicy := range customPolicies {
 		value := Policy{
-			ID:              customPolicy.ID,
-			PolicyTypeID:    customPolicy.PolicyTypeID,
-			PolicyType:      customPolicy.PolicyType,
-			Kind:            customPolicy.Kind,
-			TransactionType: customPolicy.TransactionType,
-			Channel:         customPolicy.Channel,
-			Direction:       customPolicy.Direction,
-			WindowType:      customPolicy.WindowType,
-			UnitID:          customPolicy.UnitID,
-			Unit:            customPolicy.Unit,
-			Base:            customPolicy.Base,
-			Operator:        customPolicy.Operator,
-			Value:           customPolicy.Value,
-			Cap:             customPolicy.Cap,
-			IsEnforced:      customPolicy.IsEnforced,
-			Source:          SourceCustom,
+			ID:                 customPolicy.ID,
+			PolicyTypeID:       customPolicy.PolicyTypeID,
+			PolicyType:         customPolicy.PolicyType,
+			Kind:               customPolicy.Kind,
+			ParameterID:        customPolicy.ParameterID,
+			TransactionType:    customPolicy.TransactionType,
+			Channel:            customPolicy.Channel,
+			Direction:          customPolicy.Direction,
+			WindowType:         customPolicy.WindowType,
+			MeasureParameterID: customPolicy.MeasureParameterID,
+			RangeParameterID:   customPolicy.RangeParameterID,
+			Details:            customPolicy.Details,
+			IsEnforced:         customPolicy.IsEnforced,
+			Source:             SourceCustom,
 		}
 		if index, ok := indexes[customPolicy.Key()]; ok {
 			values[index] = value
@@ -299,11 +311,8 @@ func (s *service) DeletePolicy(ctx context.Context, groupID, id int64, request c
 }
 
 // prepareNew fills the defaults of a new system or custom policy and
-// validates it: value, effective range, and the rules of its type's kind.
+// validates it: effective range, details, and the rules of its type's kind.
 func (s *service) prepareNew(ctx context.Context, fields *PolicyFields) error {
-	if fields.Value == nil {
-		return core.ErrBadRequest.WithMessage("value is required")
-	}
 	if err := validateEffective(fields.EffectiveFrom, fields.EffectiveTo); err != nil {
 		return err
 	}
@@ -316,32 +325,32 @@ func (s *service) prepareNew(ctx context.Context, fields *PolicyFields) error {
 		enforced := true
 		fields.IsEnforced = &enforced
 	}
-	return s.check(ctx, fields.PolicyTypeID, fields.UnitID, fields.spec(fields.WindowType))
+	return s.check(ctx, identity{typeID: fields.PolicyTypeID, measureID: fields.MeasureParameterID, window: fields.WindowType}, &fields.PolicyChange)
 }
 
-// identity is what an existing policy keeps when it changes, plus its
-// current enforcement (kept unless the change sets it).
+// identity is what an existing policy keeps when it changes, plus what
+// the change keeps unless it sets it (enforcement, range parameter). id is
+// 0 for a new policy.
 type identity struct {
+	id         int64
 	typeID     int64
-	unitID     *int64
+	measureID  *int64
 	window     WindowType
 	isEnforced bool
+	rangeID    int64
 }
 
 func (v Policy) identity() identity {
-	return identity{typeID: v.PolicyTypeID, unitID: v.UnitID, window: v.WindowType, isEnforced: v.IsEnforced}
+	return identity{id: v.ID, typeID: v.PolicyTypeID, measureID: v.MeasureParameterID, window: v.WindowType, isEnforced: v.IsEnforced, rangeID: v.RangeParameterID}
 }
 
 func (v CustomPolicy) identity() identity {
-	return identity{typeID: v.PolicyTypeID, unitID: v.UnitID, window: v.WindowType, isEnforced: v.IsEnforced}
+	return identity{id: v.ID, typeID: v.PolicyTypeID, measureID: v.MeasureParameterID, window: v.WindowType, isEnforced: v.IsEnforced, rangeID: v.RangeParameterID}
 }
 
 // checkChange validates a change to an existing policy, whose identity
 // stays as it is.
 func (s *service) checkChange(ctx context.Context, current identity, change *PolicyChange) error {
-	if change.Value == nil {
-		return core.ErrBadRequest.WithMessage("value is required")
-	}
 	if change.EffectiveFrom == nil {
 		return core.ErrBadRequest.WithMessage("effectiveFrom is required")
 	}
@@ -351,34 +360,93 @@ func (s *service) checkChange(ctx context.Context, current identity, change *Pol
 	if change.IsEnforced == nil {
 		change.IsEnforced = &current.isEnforced
 	}
-	return s.check(ctx, current.typeID, current.unitID, change.spec(current.window))
+	return s.check(ctx, current, change)
 }
 
-// check validates a policy against the rules of its type's kind,
-// with the unit code resolved from the catalog. A policy's
-// identity is immutable, so reading the catalog before the write cannot
-// race with it.
-func (s *service) check(ctx context.Context, typeID int64, unitID *int64, spec Spec) error {
-	policyType, err := s.store.GetType(ctx, typeID)
+// check validates a policy as it will be: its details' ranges, each detail
+// against the rules of its type's kind with the parameters it refers to,
+// and its dependencies against the catalog (no cycle). It sorts the
+// details by range and defaults the range parameter (the current one, or
+// AMOUNT). A policy's identity is immutable, so reading the catalog before
+// the write cannot race with it.
+func (s *service) check(ctx context.Context, current identity, change *PolicyChange) error {
+	if err := sortDetails(change.Details); err != nil {
+		return err
+	}
+	policyType, err := s.store.GetType(ctx, current.typeID)
 	if errors.Is(err, core.ErrNotFound) {
-		return core.ErrBadRequest.WithMessage(fmt.Sprintf("policy type %d not found", typeID))
+		return core.ErrBadRequest.WithMessage(fmt.Sprintf("policy type %d not found", current.typeID))
 	}
 	if err != nil {
 		return err
 	}
-	spec.Kind = policyType.Kind
-	if unitID != nil {
-		code, err := s.store.GetUnitCode(ctx, *unitID)
-		if errors.Is(err, core.ErrNotFound) {
-			return core.ErrBadRequest.WithMessage(fmt.Sprintf("unit %d not found", *unitID))
-		}
-		if err != nil {
-			return err
-		}
-		spec.Unit = code
+	catalog, err := s.parameters.Catalog(ctx)
+	if err != nil {
+		return err
 	}
-	if err := s.rules.Check(spec); err != nil {
-		return core.ErrBadRequest.WithMessage(err.Error())
+	if change.RangeParameterID == nil {
+		change.RangeParameterID = &current.rangeID
+		if current.rangeID == 0 {
+			amount, _ := catalog.ByCode(parameter.Amount)
+			change.RangeParameterID = &amount.ID
+		}
+	}
+	refs := refs{catalog: catalog}
+	spec := Spec{Kind: policyType.Kind, Parameter: refs.of("parameter", policyType.ParameterID), Measure: refs.of("measureParameterId", current.measureID), Window: current.window, Range: refs.of("rangeParameterId", change.RangeParameterID)}
+	candidate := Policy{ID: current.id, ParameterID: policyType.ParameterID, MeasureParameterID: current.measureID, RangeParameterID: *change.RangeParameterID}
+	for i, detail := range change.Details {
+		detailSpec := detail.spec(spec)
+		detailSpec.Base = refs.of(fmt.Sprintf("details[%d].baseParameterId", i), detail.BaseParameterID)
+		if refs.err != nil {
+			return refs.err
+		}
+		if err := s.rules.Check(detailSpec); err != nil {
+			return core.ErrBadRequest.WithMessage(fmt.Sprintf("details[%d]: %s", i, err))
+		}
+		candidate.Details = append(candidate.Details, Detail{BaseParameterID: detail.BaseParameterID})
+	}
+	return s.parameters.CheckPolicy(ctx, current.id, candidate.Dependencies())
+}
+
+// refs resolves the parameters a policy refers to; the first one not in
+// the catalog (unknown or inactive) is err.
+type refs struct {
+	catalog parameter.Catalog
+	err     error
+}
+
+func (r *refs) of(field string, id *int64) Ref {
+	if id == nil || r.err != nil {
+		return Ref{}
+	}
+	value, ok := r.catalog.Get(*id)
+	if !ok {
+		r.err = core.ErrBadRequest.WithMessage(fmt.Sprintf("%s: parameter %d is not an active parameter", field, *id))
+		return Ref{}
+	}
+	return Ref{Code: value.Code, Source: value.Source}
+}
+
+// sortDetails orders details by range and checks the ranges: each starts
+// at 0 or more, ends after it starts, and none overlaps the next.
+func sortDetails(details []DetailRequest) error {
+	if len(details) == 0 {
+		return core.ErrBadRequest.WithMessage("details needs at least one detail")
+	}
+	slices.SortFunc(details, func(a, b DetailRequest) int { return a.RangeFrom.Cmp(b.RangeFrom) })
+	for i, detail := range details {
+		if detail.Value == nil {
+			return core.ErrBadRequest.WithMessage(fmt.Sprintf("details[%d]: value is required", i))
+		}
+		if detail.RangeFrom.IsNegative() {
+			return core.ErrBadRequest.WithMessage(fmt.Sprintf("details[%d]: rangeFrom cannot be negative", i))
+		}
+		if detail.RangeTo != nil && !detail.RangeTo.GreaterThan(detail.RangeFrom) {
+			return core.ErrBadRequest.WithMessage(fmt.Sprintf("details[%d]: rangeTo must be after rangeFrom", i))
+		}
+		if next := i + 1; next < len(details) && (detail.RangeTo == nil || detail.RangeTo.GreaterThan(details[next].RangeFrom)) {
+			return core.ErrBadRequest.WithMessage(fmt.Sprintf("details[%d] and details[%d]: ranges overlap", i, next))
+		}
 	}
 	return nil
 }
@@ -450,8 +518,10 @@ func (s *service) DeleteCustomPolicy(ctx context.Context, walletID string, id in
 	return err
 }
 
-// spec is how the change reads its value, in a policy with window; check
-// adds the type's kind.
-func (c PolicyChange) spec(window WindowType) Spec {
-	return Spec{Base: c.Base, Operator: c.Operator, Window: window, Value: *c.Value, Cap: c.Cap}
+// spec is how the detail reads its value, in a policy whose own fields
+// (kind, parameter, measure, window, range) are in policy; check adds the
+// base.
+func (d DetailRequest) spec(policy Spec) Spec {
+	policy.ValueType, policy.Operator, policy.Value, policy.Cap = d.ValueType, d.Operator, *d.Value, d.Cap
+	return policy
 }

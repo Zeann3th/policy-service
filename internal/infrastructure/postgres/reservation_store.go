@@ -130,7 +130,7 @@ func usage(ctx context.Context, q *codegen.Queries, key reservation.UsageKey) (d
 		Channel:         key.Channel,
 		Direction:       string(key.Direction),
 		WindowType:      string(key.WindowType),
-		UnitID:          key.UnitID,
+		ParameterID:     key.ParameterID,
 		WindowStart:     date(key.WindowStart),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -147,7 +147,7 @@ func (t *reservationTx) Apply(ctx context.Context, entry reservation.LedgerEntry
 		Channel:         entry.Channel,
 		Direction:       string(entry.Direction),
 		WindowType:      string(entry.WindowType),
-		UnitID:          entry.UnitID,
+		ParameterID:     entry.ParameterID,
 		WindowStart:     date(entry.WindowStart),
 		Delta:           entry.Delta,
 	})
@@ -169,7 +169,7 @@ func (t *reservationTx) Apply(ctx context.Context, entry reservation.LedgerEntry
 		Channel:              entry.Channel,
 		Direction:            string(entry.Direction),
 		WindowType:           string(entry.WindowType),
-		UnitID:               entry.UnitID,
+		ParameterID:          entry.ParameterID,
 		WindowStart:          date(entry.WindowStart),
 		Delta:                entry.Delta,
 		PolicyID:             entry.PolicyID,
@@ -234,7 +234,7 @@ func (t *reservationTx) Entries(ctx context.Context, id uuid.UUID, createdAt tim
 				Channel:         row.Channel,
 				Direction:       policy.Direction(row.Direction),
 				WindowType:      policy.WindowType(row.WindowType),
-				UnitID:          row.UnitID,
+				ParameterID:     row.ParameterID,
 				WindowStart:     row.WindowStart.Time,
 			},
 			Delta:          row.Delta,

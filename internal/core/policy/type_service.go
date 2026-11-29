@@ -6,6 +6,7 @@ import (
 
 	"github.com/zeann3th/policy-service/internal/core"
 	cachecore "github.com/zeann3th/policy-service/internal/core/cache"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 )
 
 type TypeService interface {
@@ -17,12 +18,14 @@ type TypeService interface {
 }
 
 type typeService struct {
-	store TypeStore
-	cache *cachecore.Versioned
+	store      TypeStore
+	rules      Rules
+	parameters parameter.Service
+	cache      *cachecore.Versioned
 }
 
-func NewTypeService(store TypeStore, cache *cachecore.Versioned) TypeService {
-	return &typeService{store: store, cache: cache}
+func NewTypeService(store TypeStore, rules Rules, parameters parameter.Service, cache *cachecore.Versioned) TypeService {
+	return &typeService{store: store, rules: rules, parameters: parameters, cache: cache}
 }
 
 func policyTypeResponse(value PolicyType) PolicyTypeResponse {
@@ -31,6 +34,7 @@ func policyTypeResponse(value PolicyType) PolicyTypeResponse {
 		Code:        value.Code,
 		Description: value.Description,
 		Kind:        value.Kind,
+		ParameterID: value.ParameterID,
 		Active:      value.Active,
 		CreatedAt:   value.CreatedAt,
 		UpdatedAt:   value.UpdatedAt,
@@ -49,6 +53,18 @@ func (s *typeService) Create(ctx context.Context, request CreatePolicyTypeReques
 	request.Code = code
 	if !request.Kind.Valid() {
 		return PolicyTypeResponse{}, core.ErrBadRequest.WithMessage(fmt.Sprintf("kind must be one of %v", Kinds()))
+	}
+	catalog, err := s.parameters.Catalog(ctx)
+	if err != nil {
+		return PolicyTypeResponse{}, err
+	}
+	refs := refs{catalog: catalog}
+	target := refs.of("parameterId", request.ParameterID)
+	if refs.err != nil {
+		return PolicyTypeResponse{}, refs.err
+	}
+	if err := s.rules.CheckType(request.Kind, target); err != nil {
+		return PolicyTypeResponse{}, core.ErrBadRequest.WithMessage(err.Error())
 	}
 	value, err := s.store.CreateType(ctx, request)
 	if err == nil {

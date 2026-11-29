@@ -8,8 +8,6 @@ package db
 import (
 	"context"
 	"time"
-
-	"github.com/shopspring/decimal"
 )
 
 const getActiveCustomPolicies = `-- name: GetActiveCustomPolicies :many
@@ -19,16 +17,13 @@ SELECT
   cp.policy_type_id,
   pt.code AS policy_type,
   pt.kind,
+  pt.parameter_id,
   cp.transaction_type,
   cp.channel,
   cp.direction,
   cp.window_type,
-  cp.unit_id,
-  u.code AS unit,
-  cp.base,
-  cp.operator,
-  cp.value,
-  cp.cap,
+  cp.measure_parameter_id,
+  cp.range_parameter_id,
   cp.is_enforced,
   cp.effective_from,
   cp.effective_to,
@@ -39,11 +34,13 @@ SELECT
 FROM
   custom_policies cp
   JOIN policy_types pt ON pt.id = cp.policy_type_id
-  LEFT JOIN units u ON u.id = cp.unit_id
 WHERE
   cp.wallet_id = $1
   AND pt.active = true
-  AND (u.id IS NULL OR u.active = true)
+  AND NOT EXISTS (
+    SELECT 1 FROM parameters x
+    WHERE x.id IN (cp.measure_parameter_id, cp.range_parameter_id, pt.parameter_id) AND NOT x.active
+  )
   AND cp.effective_from <= now()
   AND (
     cp.effective_to IS NULL
@@ -56,28 +53,25 @@ ORDER BY
 `
 
 type GetActiveCustomPoliciesRow struct {
-	ID              int64            `json:"id"`
-	WalletID        string           `json:"wallet_id"`
-	PolicyTypeID    int64            `json:"policy_type_id"`
-	PolicyType      string           `json:"policy_type"`
-	Kind            string           `json:"kind"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	WindowType      string           `json:"window_type"`
-	UnitID          *int64           `json:"unit_id"`
-	Unit            *string          `json:"unit"`
-	Base            *string          `json:"base"`
-	Operator        *string          `json:"operator"`
-	Value           decimal.Decimal  `json:"value"`
-	Cap             *decimal.Decimal `json:"cap"`
-	IsEnforced      bool             `json:"is_enforced"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-	Reason          *string          `json:"reason"`
-	CreatedBy       string           `json:"created_by"`
-	CreatedAt       time.Time        `json:"created_at"`
-	UpdatedAt       *time.Time       `json:"updated_at"`
+	ID                 int64      `json:"id"`
+	WalletID           string     `json:"wallet_id"`
+	PolicyTypeID       int64      `json:"policy_type_id"`
+	PolicyType         string     `json:"policy_type"`
+	Kind               string     `json:"kind"`
+	ParameterID        *int64     `json:"parameter_id"`
+	TransactionType    string     `json:"transaction_type"`
+	Channel            string     `json:"channel"`
+	Direction          string     `json:"direction"`
+	WindowType         string     `json:"window_type"`
+	MeasureParameterID *int64     `json:"measure_parameter_id"`
+	RangeParameterID   int64      `json:"range_parameter_id"`
+	IsEnforced         bool       `json:"is_enforced"`
+	EffectiveFrom      time.Time  `json:"effective_from"`
+	EffectiveTo        *time.Time `json:"effective_to"`
+	Reason             *string    `json:"reason"`
+	CreatedBy          string     `json:"created_by"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
 func (q *Queries) GetActiveCustomPolicies(ctx context.Context, walletID string) ([]GetActiveCustomPoliciesRow, error) {
@@ -95,16 +89,13 @@ func (q *Queries) GetActiveCustomPolicies(ctx context.Context, walletID string) 
 			&i.PolicyTypeID,
 			&i.PolicyType,
 			&i.Kind,
+			&i.ParameterID,
 			&i.TransactionType,
 			&i.Channel,
 			&i.Direction,
 			&i.WindowType,
-			&i.UnitID,
-			&i.Unit,
-			&i.Base,
-			&i.Operator,
-			&i.Value,
-			&i.Cap,
+			&i.MeasureParameterID,
+			&i.RangeParameterID,
 			&i.IsEnforced,
 			&i.EffectiveFrom,
 			&i.EffectiveTo,
@@ -146,16 +137,13 @@ SELECT
   p.policy_type_id,
   pt.code AS policy_type,
   pt.kind,
+  pt.parameter_id,
   p.transaction_type,
   p.channel,
   p.direction,
   p.window_type,
-  p.unit_id,
-  u.code AS unit,
-  p.base,
-  p.operator,
-  p.value,
-  p.cap,
+  p.measure_parameter_id,
+  p.range_parameter_id,
   p.is_enforced,
   p.effective_from,
   p.effective_to,
@@ -164,13 +152,15 @@ SELECT
 FROM
   policies p
   JOIN policy_types pt ON pt.id = p.policy_type_id
-  LEFT JOIN units u ON u.id = p.unit_id
 WHERE
   p.policy_group_id = $1
   AND p.effective_from <= now()
   AND (p.effective_to IS NULL OR p.effective_to > now())
   AND pt.active = true
-  AND (u.id IS NULL OR u.active = true)
+  AND NOT EXISTS (
+    SELECT 1 FROM parameters x
+    WHERE x.id IN (p.measure_parameter_id, p.range_parameter_id, pt.parameter_id) AND NOT x.active
+  )
 ORDER BY
   pt.code,
   p.transaction_type,
@@ -178,26 +168,23 @@ ORDER BY
 `
 
 type GetPoliciesByGroupIDRow struct {
-	ID              int64            `json:"id"`
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyTypeID    int64            `json:"policy_type_id"`
-	PolicyType      string           `json:"policy_type"`
-	Kind            string           `json:"kind"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	WindowType      string           `json:"window_type"`
-	UnitID          *int64           `json:"unit_id"`
-	Unit            *string          `json:"unit"`
-	Base            *string          `json:"base"`
-	Operator        *string          `json:"operator"`
-	Value           decimal.Decimal  `json:"value"`
-	Cap             *decimal.Decimal `json:"cap"`
-	IsEnforced      bool             `json:"is_enforced"`
-	EffectiveFrom   time.Time        `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
-	CreatedAt       time.Time        `json:"created_at"`
-	UpdatedAt       *time.Time       `json:"updated_at"`
+	ID                 int64      `json:"id"`
+	PolicyGroupID      int64      `json:"policy_group_id"`
+	PolicyTypeID       int64      `json:"policy_type_id"`
+	PolicyType         string     `json:"policy_type"`
+	Kind               string     `json:"kind"`
+	ParameterID        *int64     `json:"parameter_id"`
+	TransactionType    string     `json:"transaction_type"`
+	Channel            string     `json:"channel"`
+	Direction          string     `json:"direction"`
+	WindowType         string     `json:"window_type"`
+	MeasureParameterID *int64     `json:"measure_parameter_id"`
+	RangeParameterID   int64      `json:"range_parameter_id"`
+	IsEnforced         bool       `json:"is_enforced"`
+	EffectiveFrom      time.Time  `json:"effective_from"`
+	EffectiveTo        *time.Time `json:"effective_to"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
 func (q *Queries) GetPoliciesByGroupID(ctx context.Context, policyGroupID int64) ([]GetPoliciesByGroupIDRow, error) {
@@ -215,16 +202,13 @@ func (q *Queries) GetPoliciesByGroupID(ctx context.Context, policyGroupID int64)
 			&i.PolicyTypeID,
 			&i.PolicyType,
 			&i.Kind,
+			&i.ParameterID,
 			&i.TransactionType,
 			&i.Channel,
 			&i.Direction,
 			&i.WindowType,
-			&i.UnitID,
-			&i.Unit,
-			&i.Base,
-			&i.Operator,
-			&i.Value,
-			&i.Cap,
+			&i.MeasureParameterID,
+			&i.RangeParameterID,
 			&i.IsEnforced,
 			&i.EffectiveFrom,
 			&i.EffectiveTo,

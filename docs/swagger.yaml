@@ -9,7 +9,7 @@ definitions:
         items:
           enum:
           - all
-          - units
+          - parameters
           - policy:types
           - policy:groups
           - policies
@@ -69,6 +69,22 @@ definitions:
         example: ok
         type: string
     type: object
+  http.parameterPageResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/parameter.Response'
+        type: array
+      limit:
+        example: 20
+        type: integer
+      page:
+        example: 1
+        type: integer
+      total:
+        example: 1
+        type: integer
+    type: object
   http.policyGroupPageResponse:
     properties:
       items:
@@ -117,55 +133,122 @@ definitions:
         example: 1
         type: integer
     type: object
-  http.unitPageResponse:
+  parameter.CreateRequest:
     properties:
-      items:
-        items:
-          $ref: '#/definitions/unit.Response'
-        type: array
-      limit:
-        example: 20
-        type: integer
-      page:
-        example: 1
-        type: integer
-      total:
-        example: 1
-        type: integer
+      active:
+        type: boolean
+      code:
+        example: NET_FEE
+        type: string
+      description:
+        type: string
+      expression:
+        description: |-
+          Expression is required for EXPR and absent otherwise: + - * / ( ),
+          min and max over parameter codes and numbers.
+        example: FEE - min(FEE_DISCOUNT, FEE)
+        type: string
+      reported:
+        description: Reported lists the parameter in a side's charges; defaults to
+          false.
+        type: boolean
+      source:
+        allOf:
+        - $ref: '#/definitions/parameter.Source'
+        description: |-
+          Source is fixed once created: POLICY (charges add to it), EXPR (its
+          expression) or EXTERNAL (another service's).
+        enum:
+        - POLICY
+        - EXPR
+        - EXTERNAL
+      updatedBy:
+        example: admin
+        type: string
+    required:
+    - code
+    - source
+    - updatedBy
     type: object
-  policy.Base:
+  parameter.Response:
+    properties:
+      active:
+        type: boolean
+      code:
+        example: NET_FEE
+        type: string
+      createdAt:
+        format: date-time
+        type: string
+      description:
+        type: string
+      expression:
+        example: FEE - min(FEE_DISCOUNT, FEE)
+        type: string
+      id:
+        type: integer
+      reported:
+        type: boolean
+      source:
+        allOf:
+        - $ref: '#/definitions/parameter.Source'
+        enum:
+        - INPUT
+        - POLICY
+        - EXPR
+        - EXTERNAL
+      updatedAt:
+        format: date-time
+        type: string
+    type: object
+  parameter.Source:
     enum:
-    - AMOUNT
-    - FEE
-    - NET_FEE
+    - INPUT
+    - POLICY
+    - EXPR
+    - EXTERNAL
     type: string
     x-enum-comments:
-      BaseAmount: the transaction amount
-      BaseFee: the total fee
-      BaseNetFee: the fee minus fee-based discounts
+      SourceExpr: its expression over other parameters
+      SourceExternal: 'known to another service only: never computed'
+      SourceInput: from the transaction (Amount, Count)
+      SourcePolicy: the sum of the lines of the CHARGE policies adding to it
     x-enum-varnames:
-    - BaseAmount
-    - BaseFee
-    - BaseNetFee
+    - SourceInput
+    - SourcePolicy
+    - SourceExpr
+    - SourceExternal
+  parameter.UpdateRequest:
+    properties:
+      active:
+        type: boolean
+      description:
+        type: string
+      expression:
+        example: FEE - min(FEE_DISCOUNT, FEE)
+        type: string
+      reported:
+        type: boolean
+      updatedBy:
+        example: admin
+        type: string
+    required:
+    - active
+    - reported
+    - updatedBy
+    type: object
   policy.CreateCustomPolicyRequest:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        description: 'Base makes a charge a percentage of it; absent: flat amount.'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
-        description: |-
-          Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with
-          window TRANSACTION (optional), or per window in its unit (required
-          with DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.
-        example: "50000"
-        type: string
       channel:
         type: string
+      details:
+        description: |-
+          Details are the policy's ranges and their numbers; their ranges may
+          not overlap. An update replaces them all.
+        items:
+          $ref: '#/definitions/policy.DetailRequest'
+        minItems: 1
+        type: array
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -186,34 +269,27 @@ definitions:
           returned as config (e.g. balance limits for accounting). Defaults to
           true on create and keeps the current value on update.
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        description: Operator compares a LIMIT; required for LIMIT, absent otherwise.
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      measureParameterId:
+        description: |-
+          MeasureParameterID (parameters table) is what a LIMIT or WAIVER
+          measures and adds to usage (COUNT adds 1), or what a CHARGE's window
+          cap counts (COUNT, or the type's parameter: the amount charged).
+          Required for LIMIT and WAIVER, and for a CHARGE over DAILY / MONTHLY /
+          LIFETIME; absent for a CHARGE per TRANSACTION.
+        type: integer
       policyTypeId:
+        type: integer
+      rangeParameterId:
+        description: |-
+          RangeParameterID (parameters table) is what picks the detail a
+          transaction takes; it may not depend on what the policy acts on.
+          Defaults to AMOUNT on create and keeps the current value on update.
         type: integer
       reason:
         type: string
       transactionType:
         type: string
-      unitId:
-        description: |-
-          UnitID (units table) is what a LIMIT or WAIVER measures, or what an
-          charge's window cap counts; required for LIMIT and WAIVER, and for a
-          charge over DAILY / MONTHLY / LIFETIME; absent for a charge per
-          TRANSACTION.
-        type: integer
       updatedBy:
-        type: string
-      value:
-        example: "10000"
         type: string
       windowType:
         allOf:
@@ -224,9 +300,9 @@ definitions:
         - MONTHLY
         - LIFETIME
     required:
+    - details
     - policyTypeId
     - updatedBy
-    - value
     type: object
   policy.CreatePolicyGroupRequest:
     properties:
@@ -246,23 +322,16 @@ definitions:
     type: object
   policy.CreatePolicyRequest:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        description: 'Base makes a charge a percentage of it; absent: flat amount.'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
-        description: |-
-          Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with
-          window TRANSACTION (optional), or per window in its unit (required
-          with DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.
-        example: "50000"
-        type: string
       channel:
         type: string
+      details:
+        description: |-
+          Details are the policy's ranges and their numbers; their ranges may
+          not overlap. An update replaces them all.
+        items:
+          $ref: '#/definitions/policy.DetailRequest'
+        minItems: 1
+        type: array
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -283,32 +352,25 @@ definitions:
           returned as config (e.g. balance limits for accounting). Defaults to
           true on create and keeps the current value on update.
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        description: Operator compares a LIMIT; required for LIMIT, absent otherwise.
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      measureParameterId:
+        description: |-
+          MeasureParameterID (parameters table) is what a LIMIT or WAIVER
+          measures and adds to usage (COUNT adds 1), or what a CHARGE's window
+          cap counts (COUNT, or the type's parameter: the amount charged).
+          Required for LIMIT and WAIVER, and for a CHARGE over DAILY / MONTHLY /
+          LIFETIME; absent for a CHARGE per TRANSACTION.
+        type: integer
       policyTypeId:
+        type: integer
+      rangeParameterId:
+        description: |-
+          RangeParameterID (parameters table) is what picks the detail a
+          transaction takes; it may not depend on what the policy acts on.
+          Defaults to AMOUNT on create and keeps the current value on update.
         type: integer
       transactionType:
         type: string
-      unitId:
-        description: |-
-          UnitID (units table) is what a LIMIT or WAIVER measures, or what an
-          charge's window cap counts; required for LIMIT and WAIVER, and for a
-          charge over DAILY / MONTHLY / LIFETIME; absent for a charge per
-          TRANSACTION.
-        type: integer
       updatedBy:
-        type: string
-      value:
-        example: "10000"
         type: string
       windowType:
         allOf:
@@ -319,9 +381,9 @@ definitions:
         - MONTHLY
         - LIFETIME
     required:
+    - details
     - policyTypeId
     - updatedBy
-    - value
     type: object
   policy.CreatePolicyTypeRequest:
     properties:
@@ -334,15 +396,17 @@ definitions:
       kind:
         allOf:
         - $ref: '#/definitions/policy.Kind'
-        description: |-
-          Kind picks the strategy that evaluates the type's policies; fixed
-          once created.
+        description: Kind is what the type's policies do; fixed once created.
         enum:
         - LIMIT
         - WAIVER
-        - FEE
-        - DISCOUNT
-        - TAX
+        - CHARGE
+      parameterId:
+        description: |-
+          ParameterID (parameters table, source POLICY) is what the policies
+          act on: the parameter a WAIVER waives or a CHARGE adds to. Required
+          for WAIVER and CHARGE, absent for LIMIT; fixed once created.
+        type: integer
       updatedBy:
         type: string
     required:
@@ -352,15 +416,6 @@ definitions:
     type: object
   policy.CustomPolicyResponse:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
-        type: string
       channel:
         type: string
       createdAt:
@@ -368,6 +423,10 @@ definitions:
         type: string
       createdBy:
         type: string
+      details:
+        items:
+          $ref: '#/definitions/policy.DetailResponse'
+        type: array
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -385,29 +444,18 @@ definitions:
         type: integer
       isEnforced:
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      measureParameterId:
+        type: integer
       policyTypeId:
+        type: integer
+      rangeParameterId:
         type: integer
       reason:
         type: string
       transactionType:
         type: string
-      unitId:
-        type: integer
       updatedAt:
         format: date-time
-        type: string
-      value:
-        example: "10000"
         type: string
       walletId:
         type: string
@@ -419,6 +467,88 @@ definitions:
         - DAILY
         - MONTHLY
         - LIFETIME
+    type: object
+  policy.DetailRequest:
+    properties:
+      baseParameterId:
+        description: |-
+          BaseParameterID (parameters table) is what a PERCENTAGE is a
+          percentage of; absent otherwise.
+        type: integer
+      cap:
+        description: |-
+          Cap is the most a charge takes: per transaction with window
+          TRANSACTION (optional), or per window in the policy's unit (required
+          with DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.
+        example: "50000"
+        type: string
+      operator:
+        allOf:
+        - $ref: '#/definitions/policy.Operator'
+        description: Operator compares a LIMIT; required for LIMIT, absent otherwise.
+        enum:
+        - EQ
+        - NEQ
+        - GT
+        - GTE
+        - LT
+        - LTE
+      rangeFrom:
+        description: RangeFrom starts the range (inclusive); defaults to 0.
+        example: "0"
+        type: string
+      rangeTo:
+        description: 'RangeTo ends the range (exclusive); absent: no end.'
+        example: "1000000"
+        type: string
+      value:
+        example: "10000"
+        type: string
+      valueType:
+        allOf:
+        - $ref: '#/definitions/policy.ValueType'
+        description: |-
+          ValueType says how a CHARGE reads value: FLAT, the amount, or
+          PERCENTAGE, a percentage of the base parameter. Required for CHARGE,
+          absent for LIMIT and WAIVER.
+        enum:
+        - FLAT
+        - PERCENTAGE
+    required:
+    - value
+    type: object
+  policy.DetailResponse:
+    properties:
+      baseParameterId:
+        type: integer
+      cap:
+        type: string
+      id:
+        type: integer
+      operator:
+        allOf:
+        - $ref: '#/definitions/policy.Operator'
+        enum:
+        - EQ
+        - NEQ
+        - GT
+        - GTE
+        - LT
+        - LTE
+      rangeFrom:
+        example: "0"
+        type: string
+      rangeTo:
+        type: string
+      value:
+        example: "10000"
+        type: string
+      valueType:
+        allOf:
+        - $ref: '#/definitions/policy.ValueType'
+        enum:
+        - FLAT
+        - PERCENTAGE
     type: object
   policy.Direction:
     enum:
@@ -441,23 +571,16 @@ definitions:
     enum:
     - LIMIT
     - WAIVER
-    - FEE
-    - DISCOUNT
-    - TAX
+    - CHARGE
     type: string
     x-enum-comments:
-      KindDiscount: taken off; at most the fee (or the amount, for cashback); publishes
-        NET_FEE
-      KindFee: paid; zero while a waiver applies; publishes base FEE
-      KindLimit: blocks a transaction that breaks a bound
-      KindTax: paid, on any base
-      KindWaiver: waives the fee while usage is under a bound
+      KindCharge: adds its lines to its parameter
+      KindLimit: blocks a transaction whose measure breaks a bound
+      KindWaiver: sets its parameter to 0 while every waiver of it has room
     x-enum-varnames:
     - KindLimit
     - KindWaiver
-    - KindFee
-    - KindDiscount
-    - KindTax
+    - KindCharge
   policy.Operator:
     enum:
     - EQ
@@ -493,20 +616,15 @@ definitions:
     type: object
   policy.PolicyResponse:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
-        type: string
       channel:
         type: string
       createdAt:
         format: date-time
         type: string
+      details:
+        items:
+          $ref: '#/definitions/policy.DetailResponse'
+        type: array
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -524,29 +642,18 @@ definitions:
         type: integer
       isEnforced:
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      measureParameterId:
+        type: integer
       policyGroupId:
         type: integer
       policyTypeId:
         type: integer
+      rangeParameterId:
+        type: integer
       transactionType:
         type: string
-      unitId:
-        type: integer
       updatedAt:
         format: date-time
-        type: string
-      value:
-        example: "10000"
         type: string
       windowType:
         allOf:
@@ -576,26 +683,21 @@ definitions:
         enum:
         - LIMIT
         - WAIVER
-        - FEE
-        - DISCOUNT
-        - TAX
+        - CHARGE
+      parameterId:
+        type: integer
       updatedAt:
         format: date-time
         type: string
     type: object
   policy.Rule:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
-        type: string
       channel:
         type: string
+      details:
+        items:
+          $ref: '#/definitions/policy.RuleDetail'
+        type: array
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -609,9 +711,42 @@ definitions:
         enum:
         - LIMIT
         - WAIVER
-        - FEE
-        - DISCOUNT
-        - TAX
+        - CHARGE
+      measure:
+        example: AMOUNT
+        type: string
+      parameter:
+        example: FEE
+        type: string
+      policyType:
+        type: string
+      rangeParameter:
+        example: AMOUNT
+        type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/policy.Source'
+        enum:
+        - SYSTEM
+        - USER
+      transactionType:
+        type: string
+      windowType:
+        allOf:
+        - $ref: '#/definitions/policy.WindowType'
+        enum:
+        - TRANSACTION
+        - DAILY
+        - MONTHLY
+        - LIFETIME
+    type: object
+  policy.RuleDetail:
+    properties:
+      base:
+        example: AMOUNT
+        type: string
+      cap:
+        type: string
       operator:
         allOf:
         - $ref: '#/definitions/policy.Operator'
@@ -622,30 +757,20 @@ definitions:
         - GTE
         - LT
         - LTE
-      policyType:
+      rangeFrom:
+        example: "0"
         type: string
-      source:
-        allOf:
-        - $ref: '#/definitions/policy.Source'
-        enum:
-        - SYSTEM
-        - USER
-      transactionType:
-        type: string
-      unit:
-        example: AMOUNT
+      rangeTo:
         type: string
       value:
         example: "10000"
         type: string
-      windowType:
+      valueType:
         allOf:
-        - $ref: '#/definitions/policy.WindowType'
+        - $ref: '#/definitions/policy.ValueType'
         enum:
-        - TRANSACTION
-        - DAILY
-        - MONTHLY
-        - LIFETIME
+        - FLAT
+        - PERCENTAGE
     type: object
   policy.Source:
     enum:
@@ -657,21 +782,14 @@ definitions:
     - SourceCustom
   policy.UpdateCustomPolicyRequest:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        description: 'Base makes a charge a percentage of it; absent: flat amount.'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
+      details:
         description: |-
-          Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with
-          window TRANSACTION (optional), or per window in its unit (required
-          with DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.
-        example: "50000"
-        type: string
+          Details are the policy's ranges and their numbers; their ranges may
+          not overlap. An update replaces them all.
+        items:
+          $ref: '#/definitions/policy.DetailRequest'
+        minItems: 1
+        type: array
       effectiveFrom:
         description: EffectiveFrom defaults to now on create and is required on update.
         format: date-time
@@ -685,45 +803,30 @@ definitions:
           returned as config (e.g. balance limits for accounting). Defaults to
           true on create and keeps the current value on update.
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        description: Operator compares a LIMIT; required for LIMIT, absent otherwise.
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      rangeParameterId:
+        description: |-
+          RangeParameterID (parameters table) is what picks the detail a
+          transaction takes; it may not depend on what the policy acts on.
+          Defaults to AMOUNT on create and keeps the current value on update.
+        type: integer
       reason:
         type: string
       updatedBy:
         type: string
-      value:
-        example: "10000"
-        type: string
     required:
+    - details
     - updatedBy
-    - value
     type: object
   policy.UpdatePolicyRequest:
     properties:
-      base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        description: 'Base makes a charge a percentage of it; absent: flat amount.'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
-      cap:
+      details:
         description: |-
-          Cap is the most a charge (FEE, DISCOUNT, TAX) takes: per transaction with
-          window TRANSACTION (optional), or per window in its unit (required
-          with DAILY / MONTHLY / LIFETIME). Absent for LIMIT and WAIVER.
-        example: "50000"
-        type: string
+          Details are the policy's ranges and their numbers; their ranges may
+          not overlap. An update replaces them all.
+        items:
+          $ref: '#/definitions/policy.DetailRequest'
+        minItems: 1
+        type: array
       effectiveFrom:
         description: EffectiveFrom defaults to now on create and is required on update.
         format: date-time
@@ -737,25 +840,17 @@ definitions:
           returned as config (e.g. balance limits for accounting). Defaults to
           true on create and keeps the current value on update.
         type: boolean
-      operator:
-        allOf:
-        - $ref: '#/definitions/policy.Operator'
-        description: Operator compares a LIMIT; required for LIMIT, absent otherwise.
-        enum:
-        - EQ
-        - NEQ
-        - GT
-        - GTE
-        - LT
-        - LTE
+      rangeParameterId:
+        description: |-
+          RangeParameterID (parameters table) is what picks the detail a
+          transaction takes; it may not depend on what the policy acts on.
+          Defaults to AMOUNT on create and keeps the current value on update.
+        type: integer
       updatedBy:
         type: string
-      value:
-        example: "10000"
-        type: string
     required:
+    - details
     - updatedBy
-    - value
     type: object
   policy.UpdatePolicyTypeRequest:
     properties:
@@ -769,6 +864,17 @@ definitions:
     - active
     - updatedBy
     type: object
+  policy.ValueType:
+    enum:
+    - FLAT
+    - PERCENTAGE
+    type: string
+    x-enum-comments:
+      ValueFlat: value is the amount charged
+      ValuePercentage: value is a percentage of the detail's base
+    x-enum-varnames:
+    - ValueFlat
+    - ValuePercentage
   policy.WindowType:
     enum:
     - TRANSACTION
@@ -786,12 +892,8 @@ definitions:
   reservation.AppliedPolicy:
     properties:
       base:
-        allOf:
-        - $ref: '#/definitions/policy.Base'
-        enum:
-        - AMOUNT
-        - FEE
-        - NET_FEE
+        example: AMOUNT
+        type: string
       cap:
         type: string
       channel:
@@ -802,6 +904,8 @@ definitions:
           its window cap and before the type's own caps (a discount at most the
           fee) are applied to the totals.
         type: string
+      detailId:
+        type: integer
       direction:
         allOf:
         - $ref: '#/definitions/policy.Direction'
@@ -815,9 +919,10 @@ definitions:
         enum:
         - LIMIT
         - WAIVER
-        - FEE
-        - DISCOUNT
-        - TAX
+        - CHARGE
+      measure:
+        example: AMOUNT
+        type: string
       operator:
         allOf:
         - $ref: '#/definitions/policy.Operator'
@@ -828,9 +933,20 @@ definitions:
         - GTE
         - LT
         - LTE
+      parameter:
+        example: FEE
+        type: string
       policyId:
         type: integer
       policyType:
+        type: string
+      rangeFrom:
+        example: "0"
+        type: string
+      rangeParameter:
+        example: AMOUNT
+        type: string
+      rangeTo:
         type: string
       source:
         allOf:
@@ -840,21 +956,24 @@ definitions:
         - USER
       transactionType:
         type: string
-      unit:
-        example: AMOUNT
-        type: string
       usage:
         description: Usage is the window total including this request (not stored
           when rejected).
         type: string
       value:
         type: string
+      valueType:
+        allOf:
+        - $ref: '#/definitions/policy.ValueType'
+        enum:
+        - FLAT
+        - PERCENTAGE
       violated:
         type: boolean
       waived:
         description: |-
           Waived (WAIVER only) is whether the waiver still had room for this
-          transaction; the fee is waived only when every waiver had room.
+          transaction; its parameter is waived only when every waiver had room.
         type: boolean
       windowStart:
         example: "2026-11-23"
@@ -873,13 +992,9 @@ definitions:
       amount:
         example: "1100"
         type: string
-      kind:
-        allOf:
-        - $ref: '#/definitions/policy.Kind'
-        enum:
-        - FEE
-        - DISCOUNT
-        - TAX
+      parameter:
+        example: FEE
+        type: string
     type: object
   reservation.PartyRequest:
     properties:
@@ -905,9 +1020,9 @@ definitions:
         type: array
       charges:
         description: |-
-          Charges is each charge kind's total for this side, in kind order (FEE,
-          DISCOUNT, TAX). Amounts are never negative; the kind says the
-          direction: the side pays FEE + TAX - DISCOUNT.
+          Charges are the side's reported parameters a policy acted on, in the
+          order they are computed (FEE, DISCOUNT, TAX). What each means for what
+          the side pays (FEE + TAX - DISCOUNT) is the parameter's.
         items:
           $ref: '#/definitions/reservation.Charge'
         type: array
@@ -992,53 +1107,6 @@ definitions:
     - StatusReleased
     - StatusRejected
     - StatusFailed
-  unit.CreateRequest:
-    properties:
-      active:
-        type: boolean
-      code:
-        example: AMOUNT
-        type: string
-      description:
-        type: string
-      updatedBy:
-        example: admin
-        type: string
-    required:
-    - code
-    - updatedBy
-    type: object
-  unit.Response:
-    properties:
-      active:
-        type: boolean
-      code:
-        example: AMOUNT
-        type: string
-      createdAt:
-        format: date-time
-        type: string
-      description:
-        type: string
-      id:
-        type: integer
-      updatedAt:
-        format: date-time
-        type: string
-    type: object
-  unit.UpdateRequest:
-    properties:
-      active:
-        type: boolean
-      description:
-        type: string
-      updatedBy:
-        example: admin
-        type: string
-    required:
-    - active
-    - updatedBy
-    type: object
 info:
   contact: {}
   description: Policy configuration, custom policy, unit, and cache administration
@@ -1089,6 +1157,185 @@ paths:
       summary: Reload cached data
       tags:
       - Cache
+  /v1/parameters:
+    get:
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.parameterPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/core.AppError'
+      summary: List parameters
+      tags:
+      - Parameters
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/parameter.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/parameter.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/core.AppError'
+      summary: Create a parameter
+      tags:
+      - Parameters
+  /v1/parameters/{parameterId}:
+    delete:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter ID
+        in: path
+        minimum: 1
+        name: parameterId
+        required: true
+        type: integer
+      - description: Audit actor
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/core.ActorRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/core.AppError'
+      summary: Delete a parameter
+      tags:
+      - Parameters
+    get:
+      parameters:
+      - description: Parameter ID
+        in: path
+        minimum: 1
+        name: parameterId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/parameter.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/core.AppError'
+      summary: Get a parameter
+      tags:
+      - Parameters
+    put:
+      consumes:
+      - application/json
+      description: The code and source are immutable; a new expression is checked
+        like on create.
+      parameters:
+      - description: Parameter ID
+        in: path
+        minimum: 1
+        name: parameterId
+        required: true
+        type: integer
+      - description: Mutable parameter fields
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/parameter.UpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/parameter.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/core.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/core.AppError'
+      summary: Update a parameter
+      tags:
+      - Parameters
   /v1/policies:
     get:
       description: Returns active system policies merged with active wallet-specific
@@ -1966,184 +2213,6 @@ paths:
       summary: Release a reservation
       tags:
       - Reservations
-  /v1/units:
-    get:
-      parameters:
-      - default: 1
-        description: Page number
-        in: query
-        minimum: 1
-        name: page
-        type: integer
-      - default: 20
-        description: Page size
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/http.unitPageResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/core.AppError'
-      summary: List units
-      tags:
-      - Units
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Unit
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/unit.CreateRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/unit.Response'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/core.AppError'
-      summary: Create a unit
-      tags:
-      - Units
-  /v1/units/{unitId}:
-    delete:
-      consumes:
-      - application/json
-      parameters:
-      - description: Unit ID
-        in: path
-        minimum: 1
-        name: unitId
-        required: true
-        type: integer
-      - description: Audit actor
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/core.ActorRequest'
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/core.AppError'
-      summary: Delete a unit
-      tags:
-      - Units
-    get:
-      parameters:
-      - description: Unit ID
-        in: path
-        minimum: 1
-        name: unitId
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/unit.Response'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/core.AppError'
-      summary: Get a unit
-      tags:
-      - Units
-    put:
-      consumes:
-      - application/json
-      description: The unit code is immutable.
-      parameters:
-      - description: Unit ID
-        in: path
-        minimum: 1
-        name: unitId
-        required: true
-        type: integer
-      - description: Mutable unit fields
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/unit.UpdateRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/unit.Response'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/core.AppError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/core.AppError'
-      summary: Update a unit
-      tags:
-      - Units
 schemes:
 - http
 - https

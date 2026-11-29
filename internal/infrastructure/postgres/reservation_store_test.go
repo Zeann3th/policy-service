@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 	"github.com/zeann3th/policy-service/internal/core"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 	"github.com/zeann3th/policy-service/internal/core/reservation"
 )
@@ -45,10 +47,10 @@ func (r resolverStub) Resolve(_ context.Context, request policy.ResolveRequest) 
 	return matched, nil
 }
 
-func unitID(t *testing.T, pool *pgxpool.Pool, code string) *int64 {
+func parameterID(t *testing.T, pool *pgxpool.Pool, code string) *int64 {
 	t.Helper()
 	var id int64
-	if err := pool.QueryRow(context.Background(), "SELECT id FROM units WHERE code = $1", code).Scan(&id); err != nil {
+	if err := pool.QueryRow(context.Background(), "SELECT id FROM parameters WHERE code = $1", code).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return &id
@@ -67,8 +69,9 @@ func policyTypeID(t *testing.T, pool *pgxpool.Pool, code string) int64 {
 func dailyLimit(t *testing.T, pool *pgxpool.Pool, limit string) resolverStub {
 	return resolverStub{{
 		ID: 1, PolicyTypeID: policyTypeID(t, pool, "TOTAL_MAX"), PolicyType: "TOTAL_MAX",
-		Kind: policy.KindLimit, UnitID: unitID(t, pool, policy.UnitAmount), Unit: policy.UnitAmount, TransactionType: policy.All, Channel: policy.All,
-		Direction: policy.DirectionAll, WindowType: policy.WindowDaily, Operator: policy.OpLTE, Value: decimal.RequireFromString(limit), IsEnforced: true,
+		Kind: policy.KindLimit, MeasureParameterID: parameterID(t, pool, "AMOUNT"), TransactionType: policy.All, Channel: policy.All,
+		Direction: policy.DirectionAll, WindowType: policy.WindowDaily, RangeParameterID: *parameterID(t, pool, "AMOUNT"), IsEnforced: true,
+		Details: []policy.Detail{{ID: 10, Operator: policy.OpLTE, Value: decimal.RequireFromString(limit)}},
 	}}
 }
 
@@ -107,7 +110,7 @@ func ledgerSum(t *testing.T, pool *pgxpool.Pool, walletID string) decimal.Decima
 
 func TestReserveConcurrentRequestsNeverExceedLimit(t *testing.T) {
 	pool := testPool(t)
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"), storedCatalog{pool})
 	sender, receiver := wallet("sender"), wallet("receiver")
 
 	const requests = 20 // 20 x 100 against a daily limit of 1000
@@ -142,7 +145,7 @@ func TestReserveConcurrentRequestsNeverExceedLimit(t *testing.T) {
 
 func TestReserveOpposingTransfersDoNotDeadlock(t *testing.T) {
 	pool := testPool(t)
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000000"), storedCatalog{pool})
 	a, b := wallet("a"), wallet("b")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -170,7 +173,7 @@ func TestReserveOpposingTransfersDoNotDeadlock(t *testing.T) {
 
 func TestReserveRejectsDuplicateRequestID(t *testing.T) {
 	pool := testPool(t)
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"), storedCatalog{pool})
 	request := reserveRequest(wallet("sender"), wallet("receiver"), "1")
 
 	if _, err := service.Reserve(context.Background(), request); err != nil {
@@ -188,7 +191,7 @@ func TestReserveFailureRollsBackAndMarksFailed(t *testing.T) {
 	// the same scope twice on one side: the second ledger insert violates
 	// the primary key after the first usage upsert has run
 	limit = append(limit, limit[0])
-	service := reservation.NewService(NewReservationStore(pool), limit)
+	service := reservation.NewService(NewReservationStore(pool), limit, storedCatalog{pool})
 	request := reserveRequest(wallet("sender"), wallet("receiver"), "100")
 
 	if _, err := service.Reserve(ctx, request); err == nil {
@@ -212,7 +215,7 @@ func TestReserveFailureRollsBackAndMarksFailed(t *testing.T) {
 func TestLedgerLivesInTheReservationMonthPartition(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"), storedCatalog{pool})
 	response, err := service.Reserve(ctx, reserveRequest(wallet("sender"), wallet("receiver"), "1"))
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +247,7 @@ func TestLockKeysAreSortedAndDistinct(t *testing.T) {
 func TestReleaseRestoresUsageAndRecordsReversal(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"), storedCatalog{pool})
 	request := reserveRequest(wallet("sender"), wallet("receiver"), "600")
 
 	if _, err := service.Reserve(ctx, request); err != nil {
@@ -276,7 +279,7 @@ func TestReleaseRestoresUsageAndRecordsReversal(t *testing.T) {
 func TestConcurrentReleaseReversesOnceAndAnswersAlike(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000"), storedCatalog{pool})
 	request := reserveRequest(wallet("sender"), wallet("receiver"), "100")
 	if _, err := service.Reserve(ctx, request); err != nil {
 		t.Fatal(err)
@@ -325,7 +328,7 @@ func TestReleaseRacingReservesKeepsUsageConsistent(t *testing.T) {
 	pool := testPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000000"))
+	service := reservation.NewService(NewReservationStore(pool), dailyLimit(t, pool, "1000000"), storedCatalog{pool})
 	sender, receiver := wallet("sender"), wallet("receiver")
 
 	var requests []reservation.ReserveRequest
@@ -358,4 +361,15 @@ func TestReleaseRacingReservesKeepsUsageConsistent(t *testing.T) {
 			t.Errorf("%s usage = %s, ledger = %s, want 20", walletID, usage, ledger)
 		}
 	}
+}
+
+// storedCatalog serves the migrated database's active parameters.
+type storedCatalog struct{ pool *pgxpool.Pool }
+
+func (c storedCatalog) Catalog(ctx context.Context) (parameter.Catalog, error) {
+	values, err := NewParameterStore(c.pool).ListAll(ctx)
+	if err != nil {
+		return parameter.Catalog{}, err
+	}
+	return parameter.NewCatalog(slices.DeleteFunc(values, func(value parameter.Parameter) bool { return !value.Active }))
 }

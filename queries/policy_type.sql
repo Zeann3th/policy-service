@@ -1,6 +1,6 @@
 -- name: CreatePolicyType :one
-INSERT INTO policy_types (code, description, kind, active)
-VALUES (upper(CAST(sqlc.arg(code) AS text)), sqlc.narg(description), sqlc.arg(kind), sqlc.arg(active))
+INSERT INTO policy_types (code, description, kind, parameter_id, active)
+VALUES (upper(CAST(sqlc.arg(code) AS text)), sqlc.narg(description), sqlc.arg(kind), sqlc.narg(parameter_id), sqlc.arg(active))
 RETURNING *;
 
 -- name: GetPolicyTypeByID :one

@@ -8,8 +8,6 @@ package db
 import (
 	"context"
 	"time"
-
-	"github.com/shopspring/decimal"
 )
 
 const countPolicies = `-- name: CountPolicies :one
@@ -25,31 +23,27 @@ func (q *Queries) CountPolicies(ctx context.Context, policyGroupID int64) (int64
 
 const createPolicy = `-- name: CreatePolicy :one
 INSERT INTO policies
-  (policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator,
-   value, cap, effective_from, effective_to)
+  (policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id,
+   effective_from, effective_to)
 VALUES
   ($1, $2, $3,
    $4, $5, $6, $7, $8, $9,
-   $10, $11, $12,
-   COALESCE(CAST($13 AS timestamptz), now()), $14)
-RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at
+   COALESCE(CAST($10 AS timestamptz), now()), $11)
+RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at
 `
 
 type CreatePolicyParams struct {
-	PolicyGroupID   int64            `json:"policy_group_id"`
-	PolicyTypeID    int64            `json:"policy_type_id"`
-	TransactionType string           `json:"transaction_type"`
-	Channel         string           `json:"channel"`
-	Direction       string           `json:"direction"`
-	WindowType      string           `json:"window_type"`
-	IsEnforced      bool             `json:"is_enforced"`
-	UnitID          *int64           `json:"unit_id"`
-	Base            *string          `json:"base"`
-	Operator        *string          `json:"operator"`
-	Value           decimal.Decimal  `json:"value"`
-	Cap             *decimal.Decimal `json:"cap"`
-	EffectiveFrom   *time.Time       `json:"effective_from"`
-	EffectiveTo     *time.Time       `json:"effective_to"`
+	PolicyGroupID      int64      `json:"policy_group_id"`
+	PolicyTypeID       int64      `json:"policy_type_id"`
+	TransactionType    string     `json:"transaction_type"`
+	Channel            string     `json:"channel"`
+	Direction          string     `json:"direction"`
+	WindowType         string     `json:"window_type"`
+	IsEnforced         bool       `json:"is_enforced"`
+	MeasureParameterID *int64     `json:"measure_parameter_id"`
+	RangeParameterID   int64      `json:"range_parameter_id"`
+	EffectiveFrom      *time.Time `json:"effective_from"`
+	EffectiveTo        *time.Time `json:"effective_to"`
 }
 
 func (q *Queries) CreatePolicy(ctx context.Context, arg CreatePolicyParams) (Policy, error) {
@@ -61,11 +55,8 @@ func (q *Queries) CreatePolicy(ctx context.Context, arg CreatePolicyParams) (Pol
 		arg.Direction,
 		arg.WindowType,
 		arg.IsEnforced,
-		arg.UnitID,
-		arg.Base,
-		arg.Operator,
-		arg.Value,
-		arg.Cap,
+		arg.MeasureParameterID,
+		arg.RangeParameterID,
 		arg.EffectiveFrom,
 		arg.EffectiveTo,
 	)
@@ -79,11 +70,8 @@ func (q *Queries) CreatePolicy(ctx context.Context, arg CreatePolicyParams) (Pol
 		&i.Direction,
 		&i.WindowType,
 		&i.IsEnforced,
-		&i.UnitID,
-		&i.Base,
-		&i.Operator,
-		&i.Value,
-		&i.Cap,
+		&i.MeasureParameterID,
+		&i.RangeParameterID,
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
@@ -93,7 +81,7 @@ func (q *Queries) CreatePolicy(ctx context.Context, arg CreatePolicyParams) (Pol
 }
 
 const deletePolicy = `-- name: DeletePolicy :one
-DELETE FROM policies WHERE policy_group_id = $1 AND id = $2 RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at
+DELETE FROM policies WHERE policy_group_id = $1 AND id = $2 RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at
 `
 
 type DeletePolicyParams struct {
@@ -113,11 +101,8 @@ func (q *Queries) DeletePolicy(ctx context.Context, arg DeletePolicyParams) (Pol
 		&i.Direction,
 		&i.WindowType,
 		&i.IsEnforced,
-		&i.UnitID,
-		&i.Base,
-		&i.Operator,
-		&i.Value,
-		&i.Cap,
+		&i.MeasureParameterID,
+		&i.RangeParameterID,
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
@@ -127,7 +112,7 @@ func (q *Queries) DeletePolicy(ctx context.Context, arg DeletePolicyParams) (Pol
 }
 
 const getPolicyByID = `-- name: GetPolicyByID :one
-SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at FROM policies WHERE policy_group_id = $1 AND id = $2
+SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at FROM policies WHERE policy_group_id = $1 AND id = $2
 `
 
 type GetPolicyByIDParams struct {
@@ -147,11 +132,8 @@ func (q *Queries) GetPolicyByID(ctx context.Context, arg GetPolicyByIDParams) (P
 		&i.Direction,
 		&i.WindowType,
 		&i.IsEnforced,
-		&i.UnitID,
-		&i.Base,
-		&i.Operator,
-		&i.Value,
-		&i.Cap,
+		&i.MeasureParameterID,
+		&i.RangeParameterID,
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
@@ -161,7 +143,7 @@ func (q *Queries) GetPolicyByID(ctx context.Context, arg GetPolicyByIDParams) (P
 }
 
 const getPolicyByIDForUpdate = `-- name: GetPolicyByIDForUpdate :one
-SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at FROM policies WHERE policy_group_id = $1 AND id = $2 FOR UPDATE
+SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at FROM policies WHERE policy_group_id = $1 AND id = $2 FOR UPDATE
 `
 
 type GetPolicyByIDForUpdateParams struct {
@@ -181,11 +163,8 @@ func (q *Queries) GetPolicyByIDForUpdate(ctx context.Context, arg GetPolicyByIDF
 		&i.Direction,
 		&i.WindowType,
 		&i.IsEnforced,
-		&i.UnitID,
-		&i.Base,
-		&i.Operator,
-		&i.Value,
-		&i.Cap,
+		&i.MeasureParameterID,
+		&i.RangeParameterID,
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
@@ -195,7 +174,7 @@ func (q *Queries) GetPolicyByIDForUpdate(ctx context.Context, arg GetPolicyByIDF
 }
 
 const listPolicies = `-- name: ListPolicies :many
-SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at FROM policies
+SELECT id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at FROM policies
 WHERE policy_group_id = $1
 ORDER BY id LIMIT $3 OFFSET $2
 `
@@ -224,11 +203,8 @@ func (q *Queries) ListPolicies(ctx context.Context, arg ListPoliciesParams) ([]P
 			&i.Direction,
 			&i.WindowType,
 			&i.IsEnforced,
-			&i.UnitID,
-			&i.Base,
-			&i.Operator,
-			&i.Value,
-			&i.Cap,
+			&i.MeasureParameterID,
+			&i.RangeParameterID,
 			&i.EffectiveFrom,
 			&i.EffectiveTo,
 			&i.CreatedAt,
@@ -246,31 +222,25 @@ func (q *Queries) ListPolicies(ctx context.Context, arg ListPoliciesParams) ([]P
 
 const updatePolicy = `-- name: UpdatePolicy :one
 UPDATE policies
-SET is_enforced = $1, base = $2, operator = $3, value = $4, cap = $5,
-    effective_from = $6, effective_to = $7, updated_at = now()
-WHERE policy_group_id = $8 AND id = $9
-RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, unit_id, base, operator, value, cap, effective_from, effective_to, created_at, updated_at
+SET is_enforced = $1, range_parameter_id = $2,
+    effective_from = $3, effective_to = $4, updated_at = now()
+WHERE policy_group_id = $5 AND id = $6
+RETURNING id, policy_group_id, policy_type_id, transaction_type, channel, direction, window_type, is_enforced, measure_parameter_id, range_parameter_id, effective_from, effective_to, created_at, updated_at
 `
 
 type UpdatePolicyParams struct {
-	IsEnforced    bool             `json:"is_enforced"`
-	Base          *string          `json:"base"`
-	Operator      *string          `json:"operator"`
-	Value         decimal.Decimal  `json:"value"`
-	Cap           *decimal.Decimal `json:"cap"`
-	EffectiveFrom time.Time        `json:"effective_from"`
-	EffectiveTo   *time.Time       `json:"effective_to"`
-	PolicyGroupID int64            `json:"policy_group_id"`
-	ID            int64            `json:"id"`
+	IsEnforced       bool       `json:"is_enforced"`
+	RangeParameterID int64      `json:"range_parameter_id"`
+	EffectiveFrom    time.Time  `json:"effective_from"`
+	EffectiveTo      *time.Time `json:"effective_to"`
+	PolicyGroupID    int64      `json:"policy_group_id"`
+	ID               int64      `json:"id"`
 }
 
 func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error) {
 	row := q.db.QueryRow(ctx, updatePolicy,
 		arg.IsEnforced,
-		arg.Base,
-		arg.Operator,
-		arg.Value,
-		arg.Cap,
+		arg.RangeParameterID,
 		arg.EffectiveFrom,
 		arg.EffectiveTo,
 		arg.PolicyGroupID,
@@ -286,11 +256,8 @@ func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Pol
 		&i.Direction,
 		&i.WindowType,
 		&i.IsEnforced,
-		&i.UnitID,
-		&i.Base,
-		&i.Operator,
-		&i.Value,
-		&i.Cap,
+		&i.MeasureParameterID,
+		&i.RangeParameterID,
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,

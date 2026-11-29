@@ -14,9 +14,9 @@ import (
 	httpserver "github.com/zeann3th/policy-service/internal/application/http"
 	"github.com/zeann3th/policy-service/internal/application/rabbitmq"
 	cachecore "github.com/zeann3th/policy-service/internal/core/cache"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
 	"github.com/zeann3th/policy-service/internal/core/reservation"
-	"github.com/zeann3th/policy-service/internal/core/unit"
 	rediscache "github.com/zeann3th/policy-service/internal/infrastructure/cache"
 	"github.com/zeann3th/policy-service/internal/infrastructure/config"
 	"github.com/zeann3th/policy-service/internal/infrastructure/postgres"
@@ -48,20 +48,20 @@ func Run() error {
 	applicationCache := rediscache.New(redisClient)
 	responseCache := cachecore.NewVersioned(logger, applicationCache, cfg.ServiceName)
 	rules := reservation.NewRules()
-	unitService := unit.NewService(postgres.NewUnitStore(db), responseCache)
+	parameterService := parameter.NewService(postgres.NewParameterStore(db), responseCache)
 	groupService := policy.NewGroupService(postgres.NewGroupStore(db), responseCache)
-	typeService := policy.NewTypeService(postgres.NewTypeStore(db), responseCache)
-	policyService := policy.NewService(postgres.NewPolicyStore(db), rules, responseCache)
+	typeService := policy.NewTypeService(postgres.NewTypeStore(db), rules, parameterService, responseCache)
+	policyService := policy.NewService(postgres.NewPolicyStore(db), rules, parameterService, responseCache)
 	reservationStore := postgres.NewReservationStore(db)
-	reservationService := reservation.NewService(reservationStore, policyService)
+	reservationService := reservation.NewService(reservationStore, policyService, parameterService)
 	cacheService := cachecore.NewService(logger, applicationCache, cfg.ServiceName)
 
-	httpServer, err := httpserver.New(cfg, logger, unitService, groupService, typeService, policyService, cacheService, reservationService)
+	httpServer, err := httpserver.New(cfg, logger, parameterService, groupService, typeService, policyService, cacheService, reservationService)
 	if err != nil {
 		return fmt.Errorf("create HTTP server: %w", err)
 	}
 
-	grpcServer, err := grpcserver.New(cfg, logger, unitService, groupService, typeService, policyService, cacheService, reservationService)
+	grpcServer, err := grpcserver.New(cfg, logger, parameterService, groupService, typeService, policyService, cacheService, reservationService)
 	if err != nil {
 		return fmt.Errorf("create gRPC server: %w", err)
 	}

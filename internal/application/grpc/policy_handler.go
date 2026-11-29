@@ -28,7 +28,11 @@ func (h *policyHandler) GetPolicyConfig(ctx context.Context, request *pb.GetPoli
 	}
 	result := &pb.GetPolicyConfigResponse{Rules: make([]*pb.PolicyRule, len(response.Rules))}
 	for i, value := range response.Rules {
-		result.Rules[i] = &pb.PolicyRule{PolicyType: value.PolicyType, Kind: string(value.Kind), Unit: value.Unit, Base: string(value.Base), TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), Operator: string(value.Operator), Value: value.Value.String(), Cap: outOptionalDec(value.Cap), Source: string(value.Source)}
+		details := make([]*pb.PolicyRuleDetail, len(value.Details))
+		for j, detail := range value.Details {
+			details[j] = &pb.PolicyRuleDetail{RangeFrom: detail.RangeFrom.String(), RangeTo: outOptionalDec(detail.RangeTo), ValueType: string(detail.ValueType), Base: detail.Base, Operator: string(detail.Operator), Value: detail.Value.String(), Cap: outOptionalDec(detail.Cap)}
+		}
+		result.Rules[i] = &pb.PolicyRule{PolicyType: value.PolicyType, Kind: string(value.Kind), Parameter: value.Parameter, Measure: value.Measure, TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), RangeParameter: value.RangeParameter, Details: details, Source: string(value.Source)}
 	}
 	return result, nil
 }
@@ -207,10 +211,8 @@ func scopedIDs(parent, id uint64) (int64, int64, error) {
 // policyChangeMessage is what every proto request that changes a policy
 // carries (system or custom, create or update).
 type policyChangeMessage interface {
-	GetBase() string
-	GetOperator() string
-	GetValue() string
-	GetCap() string
+	GetRangeParameterId() uint64
+	GetDetails() []*pb.PolicyDetail
 	GetEffectiveFrom() *timestamppb.Timestamp
 	GetEffectiveTo() *timestamppb.Timestamp
 }
@@ -223,29 +225,23 @@ type policyFieldsMessage interface {
 	GetChannel() string
 	GetDirection() string
 	GetWindowType() string
-	GetUnitId() uint64
+	GetMeasureParameterId() uint64
 }
 
 // inPolicyChange parses a change; isEnforced is passed apart because an
 // interface cannot see whether an optional proto bool was set.
 func inPolicyChange(message policyChangeMessage, isEnforced *bool) (policy.PolicyChange, error) {
-	if err := firstError(
-		enum[policy.Operator]("operator", message.GetOperator()),
-		enum[policy.Base]("base", message.GetBase()),
-	); err != nil {
-		return policy.PolicyChange{}, err
-	}
-	value, err := dec(message.GetValue())
+	rangeID, err := optionalID(message.GetRangeParameterId())
 	if err != nil {
 		return policy.PolicyChange{}, err
 	}
-	var capValue *decimal.Decimal
-	if message.GetCap() != "" {
-		parsed, err := dec(message.GetCap())
+	details := make([]policy.DetailRequest, len(message.GetDetails()))
+	for i, value := range message.GetDetails() {
+		detail, err := inDetail(value)
 		if err != nil {
 			return policy.PolicyChange{}, err
 		}
-		capValue = &parsed
+		details[i] = detail
 	}
 	from, err := ts(message.GetEffectiveFrom())
 	if err != nil {
@@ -255,7 +251,39 @@ func inPolicyChange(message policyChangeMessage, isEnforced *bool) (policy.Polic
 	if err != nil {
 		return policy.PolicyChange{}, err
 	}
-	return policy.PolicyChange{IsEnforced: isEnforced, Base: policy.Base(message.GetBase()), Operator: policy.Operator(message.GetOperator()), Value: &value, Cap: capValue, EffectiveFrom: from, EffectiveTo: to}, nil
+	return policy.PolicyChange{IsEnforced: isEnforced, RangeParameterID: rangeID, Details: details, EffectiveFrom: from, EffectiveTo: to}, nil
+}
+
+func inDetail(message *pb.PolicyDetail) (policy.DetailRequest, error) {
+	if err := firstError(
+		enum[policy.ValueType]("valueType", message.GetValueType()),
+		enum[policy.Operator]("operator", message.GetOperator()),
+	); err != nil {
+		return policy.DetailRequest{}, err
+	}
+	value, err := dec(message.GetValue())
+	if err != nil {
+		return policy.DetailRequest{}, err
+	}
+	from := decimal.Zero
+	if message.GetRangeFrom() != "" {
+		if from, err = dec(message.GetRangeFrom()); err != nil {
+			return policy.DetailRequest{}, err
+		}
+	}
+	to, err := optionalDec(message.RangeTo)
+	if err != nil {
+		return policy.DetailRequest{}, err
+	}
+	capValue, err := optionalDec(message.Cap)
+	if err != nil {
+		return policy.DetailRequest{}, err
+	}
+	baseID, err := optionalID(message.GetBaseParameterId())
+	if err != nil {
+		return policy.DetailRequest{}, err
+	}
+	return policy.DetailRequest{RangeFrom: from, RangeTo: to, ValueType: policy.ValueType(message.GetValueType()), BaseParameterID: baseID, Operator: policy.Operator(message.GetOperator()), Value: &value, Cap: capValue}, nil
 }
 
 func inPolicyFields(message policyFieldsMessage, isEnforced *bool) (policy.PolicyFields, error) {
@@ -269,25 +297,21 @@ func inPolicyFields(message policyFieldsMessage, isEnforced *bool) (policy.Polic
 	if err != nil {
 		return policy.PolicyFields{}, err
 	}
-	var unitID *int64
-	if message.GetUnitId() != 0 {
-		id, err := intID(message.GetUnitId())
-		if err != nil {
-			return policy.PolicyFields{}, err
-		}
-		unitID = &id
+	measureID, err := optionalID(message.GetMeasureParameterId())
+	if err != nil {
+		return policy.PolicyFields{}, err
 	}
 	change, err := inPolicyChange(message, isEnforced)
 	if err != nil {
 		return policy.PolicyFields{}, err
 	}
 	return policy.PolicyFields{
-		PolicyTypeID:    typeID,
-		TransactionType: message.GetTransactionType(),
-		Channel:         message.GetChannel(),
-		Direction:       policy.Direction(message.GetDirection()),
-		WindowType:      policy.WindowType(message.GetWindowType()),
-		UnitID:          unitID,
-		PolicyChange:    change,
+		PolicyTypeID:       typeID,
+		TransactionType:    message.GetTransactionType(),
+		Channel:            message.GetChannel(),
+		Direction:          policy.Direction(message.GetDirection()),
+		WindowType:         policy.WindowType(message.GetWindowType()),
+		MeasureParameterID: measureID,
+		PolicyChange:       change,
 	}, nil
 }

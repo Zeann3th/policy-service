@@ -9,8 +9,8 @@ import (
 	"github.com/shopspring/decimal"
 	pb "github.com/zeann3th/policy-service/internal/application/grpc/codegen"
 	"github.com/zeann3th/policy-service/internal/core"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 	"github.com/zeann3th/policy-service/internal/core/policy"
-	"github.com/zeann3th/policy-service/internal/core/unit"
 	"golang.org/x/text/currency"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -146,12 +146,12 @@ func outOptionalTS(value *time.Time) *timestamppb.Timestamp {
 	return outTS(*value)
 }
 
-func outUnit(value unit.Response) *pb.Unit {
-	return &pb.Unit{Id: uint64(value.ID), Code: value.Code, Description: value.Description, Active: value.Active, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
+func outParameter(value parameter.Response) *pb.Parameter {
+	return &pb.Parameter{Id: uint64(value.ID), Code: value.Code, Description: value.Description, Source: string(value.Source), Expression: value.Expression, Reported: value.Reported, Active: value.Active, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
 }
 
 func outPolicyType(value policy.PolicyTypeResponse) *pb.PolicyType {
-	return &pb.PolicyType{Id: uint64(value.ID), Code: value.Code, Description: value.Description, Kind: string(value.Kind), Active: value.Active, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
+	return &pb.PolicyType{Id: uint64(value.ID), Code: value.Code, Description: value.Description, Kind: string(value.Kind), ParameterId: outOptionalID(value.ParameterID), Active: value.Active, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
 }
 
 func outPolicyGroup(value policy.PolicyGroupResponse) *pb.PolicyGroup {
@@ -159,9 +159,35 @@ func outPolicyGroup(value policy.PolicyGroupResponse) *pb.PolicyGroup {
 }
 
 func outPolicy(value policy.PolicyResponse) *pb.Policy {
-	return &pb.Policy{Id: uint64(value.ID), PolicyGroupId: uint64(value.PolicyGroupID), PolicyTypeId: uint64(value.PolicyTypeID), TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), IsEnforced: value.IsEnforced, UnitId: outOptionalID(value.UnitID), Base: string(value.Base), Operator: string(value.Operator), Value: value.Value.String(), Cap: outOptionalDec(value.Cap), EffectiveFrom: outTS(value.EffectiveFrom), EffectiveTo: outOptionalTS(value.EffectiveTo), CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
+	return &pb.Policy{Id: uint64(value.ID), PolicyGroupId: uint64(value.PolicyGroupID), PolicyTypeId: uint64(value.PolicyTypeID), TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), IsEnforced: value.IsEnforced, MeasureParameterId: outOptionalID(value.MeasureParameterID), RangeParameterId: outOptionalID(&value.RangeParameterID), Details: outDetails(value.Details), EffectiveFrom: outTS(value.EffectiveFrom), EffectiveTo: outOptionalTS(value.EffectiveTo), CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
 }
 
 func outCustomPolicy(value policy.CustomPolicyResponse) *pb.CustomPolicy {
-	return &pb.CustomPolicy{Id: uint64(value.ID), WalletId: value.WalletID, PolicyTypeId: uint64(value.PolicyTypeID), TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), IsEnforced: value.IsEnforced, UnitId: outOptionalID(value.UnitID), Base: string(value.Base), Operator: string(value.Operator), Value: value.Value.String(), Cap: outOptionalDec(value.Cap), EffectiveFrom: outTS(value.EffectiveFrom), EffectiveTo: outOptionalTS(value.EffectiveTo), Reason: value.Reason, CreatedBy: value.CreatedBy, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
+	return &pb.CustomPolicy{Id: uint64(value.ID), WalletId: value.WalletID, PolicyTypeId: uint64(value.PolicyTypeID), TransactionType: value.TransactionType, Channel: value.Channel, Direction: string(value.Direction), WindowType: string(value.WindowType), IsEnforced: value.IsEnforced, MeasureParameterId: outOptionalID(value.MeasureParameterID), RangeParameterId: outOptionalID(&value.RangeParameterID), Details: outDetails(value.Details), EffectiveFrom: outTS(value.EffectiveFrom), EffectiveTo: outOptionalTS(value.EffectiveTo), Reason: value.Reason, CreatedBy: value.CreatedBy, CreatedAt: outTS(value.CreatedAt), UpdatedAt: outOptionalTS(value.UpdatedAt)}
+}
+
+func outDetails(values []policy.DetailResponse) []*pb.PolicyDetail {
+	result := make([]*pb.PolicyDetail, len(values))
+	for i, value := range values {
+		result[i] = &pb.PolicyDetail{Id: uint64(value.ID), RangeFrom: value.RangeFrom.String(), RangeTo: outOptionalDec(value.RangeTo), ValueType: string(value.ValueType), BaseParameterId: outOptionalID(value.BaseParameterID), Operator: string(value.Operator), Value: value.Value.String(), Cap: outOptionalDec(value.Cap)}
+	}
+	return result
+}
+
+// optionalID parses an optional id field: 0 is absent.
+func optionalID(value uint64) (*int64, error) {
+	if value == 0 {
+		return nil, nil
+	}
+	id, err := intID(value)
+	return &id, err
+}
+
+// optionalDec parses an optional decimal field: absent is nil.
+func optionalDec(value *string) (*decimal.Decimal, error) {
+	if value == nil {
+		return nil, nil
+	}
+	parsed, err := dec(*value)
+	return &parsed, err
 }

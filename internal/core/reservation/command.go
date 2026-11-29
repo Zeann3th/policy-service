@@ -43,9 +43,9 @@ type ReleaseResponse struct {
 
 type PartyResult struct {
 	WalletID string `json:"walletId"`
-	// Charges is each charge kind's total for this side, in kind order (FEE,
-	// DISCOUNT, TAX). Amounts are never negative; the kind says the
-	// direction: the side pays FEE + TAX - DISCOUNT.
+	// Charges are the side's reported parameters a policy acted on, in the
+	// order they are computed (FEE, DISCOUNT, TAX). What each means for what
+	// the side pays (FEE + TAX - DISCOUNT) is the parameter's.
 	Charges         []Charge        `json:"charges"`
 	AppliedPolicies []AppliedPolicy `json:"appliedPolicies"`
 }
@@ -56,25 +56,33 @@ func (r PartyResult) Violated() bool {
 	return slices.ContainsFunc(r.AppliedPolicies, func(applied AppliedPolicy) bool { return applied.Violated })
 }
 
-// Charge is one charge kind's total for a side, never negative: FEE and TAX
-// are paid, DISCOUNT is taken off.
+// Charge is one reported parameter's value for a side.
 type Charge struct {
-	Kind   policy.Kind     `enums:"FEE,DISCOUNT,TAX" json:"kind"`
-	Amount decimal.Decimal `example:"1100" json:"amount" swaggertype:"string"`
+	Parameter string          `example:"FEE" json:"parameter"`
+	Amount    decimal.Decimal `example:"1100" json:"amount" swaggertype:"string"`
 }
 
+// AppliedPolicy is a policy the transaction falls under, with the detail
+// its range parameter picked (DetailID, the range and the numbers).
+// Parameters are given by code.
 type AppliedPolicy struct {
 	PolicyID        int64             `json:"policyId"`
+	DetailID        int64             `json:"detailId"`
 	PolicyType      string            `json:"policyType"`
-	Kind            policy.Kind       `enums:"LIMIT,WAIVER,FEE,DISCOUNT,TAX" json:"kind"`
-	Unit            string            `example:"AMOUNT" json:"unit,omitempty"`
-	Base            policy.Base       `enums:"AMOUNT,FEE,NET_FEE" json:"base,omitempty"`
+	Kind            policy.Kind       `enums:"LIMIT,WAIVER,CHARGE" json:"kind"`
+	Parameter       string            `example:"FEE" json:"parameter,omitempty"`
+	Measure         string            `example:"AMOUNT" json:"measure,omitempty"`
 	Source          policy.Source     `enums:"SYSTEM,USER" json:"source"`
 	TransactionType string            `json:"transactionType"`
 	Channel         string            `json:"channel"`
 	Direction       policy.Direction  `enums:"ALL,OUT,IN" json:"direction"`
 	WindowType      policy.WindowType `enums:"TRANSACTION,DAILY,MONTHLY,LIFETIME" json:"windowType"`
 	WindowStart     string            `example:"2026-11-23" json:"windowStart,omitempty"`
+	RangeParameter  string            `example:"AMOUNT" json:"rangeParameter"`
+	RangeFrom       decimal.Decimal   `example:"0" json:"rangeFrom" swaggertype:"string"`
+	RangeTo         *decimal.Decimal  `json:"rangeTo,omitempty" swaggertype:"string"`
+	ValueType       policy.ValueType  `enums:"FLAT,PERCENTAGE" json:"valueType,omitempty"`
+	Base            string            `example:"AMOUNT" json:"base,omitempty"`
 	Operator        policy.Operator   `enums:"EQ,NEQ,GT,GTE,LT,LTE" json:"operator,omitempty"`
 	Value           decimal.Decimal   `json:"value" swaggertype:"string"`
 	Cap             *decimal.Decimal  `json:"cap,omitempty" swaggertype:"string"`
@@ -85,7 +93,7 @@ type AppliedPolicy struct {
 	// fee) are applied to the totals.
 	Charge *decimal.Decimal `json:"charge,omitempty" swaggertype:"string"`
 	// Waived (WAIVER only) is whether the waiver still had room for this
-	// transaction; the fee is waived only when every waiver had room.
+	// transaction; its parameter is waived only when every waiver had room.
 	Waived   *bool `json:"waived,omitempty"`
 	Violated bool  `json:"violated"`
 }

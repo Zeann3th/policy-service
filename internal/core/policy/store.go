@@ -19,11 +19,10 @@ type ResolveStore interface {
 	GetActiveCustomPolicies(ctx context.Context, walletID string) ([]CustomPolicy, error)
 }
 
-// CatalogReader resolves the catalog rows a policy refers to.
+// CatalogReader resolves the policy type a policy refers to; parameters
+// come from the parameter catalog.
 type CatalogReader interface {
 	GetType(context.Context, int64) (PolicyType, error)
-	// GetUnitCode returns the code of a unit in the units catalog.
-	GetUnitCode(ctx context.Context, id int64) (string, error)
 }
 
 type TypeStore interface {

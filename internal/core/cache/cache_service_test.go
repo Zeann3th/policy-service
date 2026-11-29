@@ -83,7 +83,7 @@ func TestReloadAllInvalidatesEveryNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		NamespaceUnits,
+		NamespaceParameters,
 		NamespacePolicyTypes,
 		NamespacePolicyGroups,
 		NamespacePolicies,

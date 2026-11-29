@@ -70,7 +70,7 @@ type UsageKey struct {
 	Channel         string
 	Direction       policy.Direction
 	WindowType      policy.WindowType
-	UnitID          int64
+	ParameterID     int64 // the measure
 	WindowStart     time.Time
 }
 

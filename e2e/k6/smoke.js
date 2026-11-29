@@ -15,10 +15,10 @@ export const options = {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-// charge returns what one charge kind (FEE, DISCOUNT, TAX) takes from a
-// side ("0" when it has no line); amounts are never negative.
-function charge(response, side, kind) {
-  const found = (response.json(`${side}.charges`) || []).find((each) => each.kind === kind);
+// charge returns one reported parameter (FEE, DISCOUNT, TAX) of a side
+// ("0" when no policy acted on it); amounts are never negative.
+function charge(response, side, parameter) {
+  const found = (response.json(`${side}.charges`) || []).find((each) => each.parameter === parameter);
   return found ? found.amount : '0';
 }
 
@@ -73,7 +73,7 @@ export default function () {
     });
   });
 
-  group('cashback: DISCOUNT on base AMOUNT', () => {
+  group('cashback: TXN_CASHBACK on base AMOUNT', () => {
     // wallet 7: PERSONAL T1, profile 2: 1% cashback on PAYMENT
     const r = reserve(reserveBody({ sender: wallet(7), receiver: wallet(8), amount: 200000, transactionType: 'PAYMENT', channel: 'WEB' }));
     check(r, {

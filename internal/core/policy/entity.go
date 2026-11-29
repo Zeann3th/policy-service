@@ -6,79 +6,83 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+	"github.com/zeann3th/policy-service/internal/core/parameter"
 )
 
 const All = "ALL"
 
-// Kind says which strategy evaluates a policy. It is set on the policy
-// type, so every policy of a type behaves alike; units are labels. The
-// charge kinds (FEE, DISCOUNT, TAX) run in this order, so a charge may only
-// use a base computed before it.
+// Kind is the behaviour of a policy type's policies. Kinds are generic:
+// what they act on is the type's parameter, so a new fee, discount or tax
+// is data (a parameter and a type), not code.
 type Kind string
 
 const (
-	KindLimit    Kind = "LIMIT"    // blocks a transaction that breaks a bound
-	KindWaiver   Kind = "WAIVER"   // waives the fee while usage is under a bound
-	KindFee      Kind = "FEE"      // paid; zero while a waiver applies; publishes base FEE
-	KindDiscount Kind = "DISCOUNT" // taken off; at most the fee (or the amount, for cashback); publishes NET_FEE
-	KindTax      Kind = "TAX"      // paid, on any base
+	KindLimit  Kind = "LIMIT"  // blocks a transaction whose measure breaks a bound
+	KindWaiver Kind = "WAIVER" // sets its parameter to 0 while every waiver of it has room
+	KindCharge Kind = "CHARGE" // adds its lines to its parameter
 )
 
-var kinds = []Kind{KindLimit, KindWaiver, KindFee, KindDiscount, KindTax}
+var kinds = []Kind{KindLimit, KindWaiver, KindCharge}
 
 func (k Kind) Valid() bool {
 	return slices.Contains(kinds, k)
 }
 
-// Kinds returns every kind, in evaluation order.
+// Kinds returns every kind.
 func Kinds() []Kind {
 	return slices.Clone(kinds)
 }
 
-// Unit codes the code has a measure for. Units are catalog rows (table
-// units); the engine does nothing with a policy in another unit.
-const (
-	UnitAmount = "AMOUNT" // money: the transaction amount, or the amount charged
-	UnitCount  = "COUNT"  // number of transactions
-)
-
-// Base is what a charge (FEE, DISCOUNT, TAX) is a percentage of; no base means the
-// value is a flat amount. Charges are computed in type order (fee,
-// discount, tax), so a type may only use a base computed before it.
-type Base string
+// ValueType is how a charge detail reads its value.
+type ValueType string
 
 const (
-	BaseAmount Base = "AMOUNT"  // the transaction amount
-	BaseFee    Base = "FEE"     // the total fee
-	BaseNetFee Base = "NET_FEE" // the fee minus fee-based discounts
+	ValueFlat       ValueType = "FLAT"       // value is the amount charged
+	ValuePercentage ValueType = "PERCENTAGE" // value is a percentage of the detail's base
 )
 
-var bases = []Base{BaseAmount, BaseFee, BaseNetFee}
+var valueTypes = []ValueType{ValueFlat, ValuePercentage}
 
-func (b Base) Valid() bool {
-	return slices.Contains(bases, b)
+func (v ValueType) Valid() bool {
+	return slices.Contains(valueTypes, v)
 }
 
-// Bases returns every base, in the order they become available.
-func Bases() []Base {
-	return slices.Clone(bases)
+// ValueTypes returns every value type.
+func ValueTypes() []ValueType {
+	return slices.Clone(valueTypes)
 }
 
-// Spec is how a policy reads its value. The kind's strategy decides which
-// fields it takes and checks them (Rules).
+// Ref is a parameter a policy refers to, resolved from the catalog; the
+// zero Ref is none.
+type Ref struct {
+	Code   string
+	Source parameter.Source
+}
+
+func (r Ref) Set() bool { return r.Code != "" }
+
+// Spec is how one detail of a policy reads its value, with the policy
+// fields that decide it. The kind decides which fields it takes and checks
+// them (Rules).
 type Spec struct {
-	Kind     Kind
-	Unit     string // unit code; "" when the policy has none
-	Base     Base
-	Operator Operator
-	Window   WindowType
-	Value    decimal.Decimal
-	Cap      *decimal.Decimal
+	Kind      Kind
+	Parameter Ref // the type's: what a WAIVER waives, what a CHARGE adds to
+	Measure   Ref
+	Window    WindowType
+	Range     Ref
+	ValueType ValueType
+	Base      Ref
+	Operator  Operator
+	Value     decimal.Decimal
+	Cap       *decimal.Decimal
 }
 
-// Rules checks the value fields a policy's kind takes. It is implemented
-// next to the evaluation strategies.
+// Rules checks what each kind takes. It is implemented next to the engine
+// that evaluates the kinds.
 type Rules interface {
+	// CheckType checks the parameter a type of kind acts on.
+	CheckType(kind Kind, parameter Ref) error
+	// Check checks one detail of a policy.
 	Check(Spec) error
 }
 
@@ -161,6 +165,9 @@ type PolicyType struct {
 	Code        string
 	Description *string
 	Kind        Kind
+	// ParameterID is what the type's policies act on: the parameter a
+	// WAIVER waives or a CHARGE adds to; nil for LIMIT.
+	ParameterID *int64
 	Active      bool
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
@@ -183,7 +190,7 @@ type PolicyKey struct {
 	Channel         string
 	Direction       Direction
 	WindowType      WindowType
-	UnitID          int64 // 0 when the policy has no unit
+	MeasureID       int64 // 0 when the policy has no measure
 }
 
 type Policy struct {
@@ -191,17 +198,18 @@ type Policy struct {
 	PolicyGroupID   int64
 	PolicyTypeID    int64
 	PolicyType      string
-	Kind            Kind // from the type
+	Kind            Kind   // from the type
+	ParameterID     *int64 // from the type: what the policy acts on
 	TransactionType string
 	Channel         string
 	Direction       Direction
 	WindowType      WindowType
-	UnitID          *int64
-	Unit            string // unit code, joined from units
-	Base            Base
-	Operator        Operator
-	Value           decimal.Decimal
-	Cap             *decimal.Decimal
+	// MeasureParameterID is what a LIMIT or WAIVER measures and adds to
+	// usage, or what a CHARGE's window cap counts.
+	MeasureParameterID *int64
+	// RangeParameterID is what picks the detail a transaction takes.
+	RangeParameterID int64
+	Details          []Detail // in range order
 	// IsEnforced false keeps the policy out of the engine; it is still
 	// returned as config.
 	IsEnforced    bool
@@ -213,7 +221,7 @@ type Policy struct {
 }
 
 func (v Policy) Key() PolicyKey {
-	return PolicyKey{PolicyTypeID: v.PolicyTypeID, TransactionType: v.TransactionType, Channel: v.Channel, Direction: v.Direction, WindowType: v.WindowType, UnitID: unitID(v.UnitID)}
+	return PolicyKey{PolicyTypeID: v.PolicyTypeID, TransactionType: v.TransactionType, Channel: v.Channel, Direction: v.Direction, WindowType: v.WindowType, MeasureID: idOf(v.MeasureParameterID)}
 }
 
 // Matches reports whether the policy's selectors cover a transaction.
@@ -228,17 +236,16 @@ type CustomPolicy struct {
 	WalletID        string
 	PolicyTypeID    int64
 	PolicyType      string
-	Kind            Kind // from the type
+	Kind            Kind   // from the type
+	ParameterID     *int64 // from the type
 	TransactionType string
 	Channel         string
 	Direction       Direction
 	WindowType      WindowType
-	UnitID          *int64
-	Unit            string // unit code, joined from units
-	Base            Base
-	Operator        Operator
-	Value           decimal.Decimal
-	Cap             *decimal.Decimal
+	// MeasureParameterID and RangeParameterID: as Policy.
+	MeasureParameterID *int64
+	RangeParameterID   int64
+	Details            []Detail // in range order
 	// IsEnforced false keeps the policy out of the engine; it is still
 	// returned as config.
 	IsEnforced    bool
@@ -251,7 +258,7 @@ type CustomPolicy struct {
 }
 
 func (v CustomPolicy) Key() PolicyKey {
-	return PolicyKey{PolicyTypeID: v.PolicyTypeID, TransactionType: v.TransactionType, Channel: v.Channel, Direction: v.Direction, WindowType: v.WindowType, UnitID: unitID(v.UnitID)}
+	return PolicyKey{PolicyTypeID: v.PolicyTypeID, TransactionType: v.TransactionType, Channel: v.Channel, Direction: v.Direction, WindowType: v.WindowType, MeasureID: idOf(v.MeasureParameterID)}
 }
 
 type AuditAction string
@@ -280,14 +287,62 @@ const (
 	SourceCustom Source = "USER"
 )
 
-func unitID(value *int64) int64 {
+func idOf(value *int64) int64 {
 	if value == nil {
 		return 0
 	}
 	return *value
 }
 
-// Spec is how the policy reads its value.
-func (v Policy) Spec() Spec {
-	return Spec{Kind: v.Kind, Unit: v.Unit, Base: v.Base, Operator: v.Operator, Window: v.WindowType, Value: v.Value, Cap: v.Cap}
+// Detail is one range of a policy and the numbers that apply in it. A
+// transaction takes the detail whose range holds the policy's range base;
+// a policy that is not tiered has one detail from 0 with no end.
+type Detail struct {
+	ID              int64
+	RangeFrom       decimal.Decimal  // inclusive
+	RangeTo         *decimal.Decimal // exclusive; nil: no end
+	ValueType       ValueType        // CHARGE only
+	BaseParameterID *int64           // PERCENTAGE only: what value is a percentage of
+	Operator        Operator         // LIMIT only
+	Value           decimal.Decimal
+	Cap             *decimal.Decimal // charges only
+}
+
+// Covers reports whether the detail's range holds x.
+func (d Detail) Covers(x decimal.Decimal) bool {
+	return x.GreaterThanOrEqual(d.RangeFrom) && (d.RangeTo == nil || x.LessThan(*d.RangeTo))
+}
+
+// Detail returns the detail whose range holds x, if any.
+func (v Policy) Detail(x decimal.Decimal) (Detail, bool) {
+	for _, detail := range v.Details {
+		if detail.Covers(x) {
+			return detail, true
+		}
+	}
+	return Detail{}, false
+}
+
+// Dependencies are what the parameter the policy acts on is computed from:
+// its range, its measure (unless it is that parameter: a charge capped in
+// what it charged) and its details' bases. A LIMIT acts on none.
+func (v Policy) Dependencies() []parameter.Dependency {
+	if v.ParameterID == nil {
+		return nil
+	}
+	target := *v.ParameterID
+	inputs := []int64{v.RangeParameterID}
+	if v.MeasureParameterID != nil && *v.MeasureParameterID != target {
+		inputs = append(inputs, *v.MeasureParameterID)
+	}
+	for _, detail := range v.Details {
+		if detail.BaseParameterID != nil {
+			inputs = append(inputs, *detail.BaseParameterID)
+		}
+	}
+	result := make([]parameter.Dependency, len(inputs))
+	for i, input := range inputs {
+		result[i] = parameter.Dependency{Parameter: target, Input: input}
+	}
+	return result
 }
